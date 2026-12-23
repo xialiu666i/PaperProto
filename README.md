@@ -2,6 +2,8 @@
 
 复刻 macOS 版 pap.er（优雅壁纸）核心体验的个人自用 iOS 原型：SwiftUI 原生实现，读取 pap.er 的公开 GraphQL 接口。
 
+**下载**：[Releases](https://github.com/xialiu666i/PaperProto/releases/latest) 提供未签名 IPA（`PaperProto-0.1.0.ipa`），用 AltStore / SideStore / Sideloadly 等工具以你自己的 Apple ID 重签安装，或按下方说明用 Xcode 自行构建。
+
 ## 截图
 
 | 壁纸首页（4K/5K 角标 · 仅竖屏） | 详情页（一键设为壁纸） | 锁屏预览 |
