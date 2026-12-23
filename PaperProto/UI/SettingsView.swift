@@ -12,7 +12,6 @@ struct SettingsView: View {
     @State private var cacheSizeText = "…"
     @State private var isClearingCache = false
     @State private var shareItem: ShareItem?
-    @State private var copiedToast = false
     @State private var showCachedImages = false
     @State private var path = NavigationPath()
 
@@ -74,18 +73,6 @@ struct SettingsView: View {
                 Text("收藏的壁纸列表会被清空，已保存到相册的图片不受影响。")
             }
             .task { await refreshCacheSize() }
-            .overlay(alignment: .bottom) {
-                if copiedToast {
-                    Text("已复制触发时间表")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(.black.opacity(0.82), in: Capsule())
-                        .padding(.bottom, 90)
-                        .transition(.opacity)
-                }
-            }
         }
     }
 
@@ -150,73 +137,6 @@ struct SettingsView: View {
 
             divider
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("更换间隔")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(SettingsStore.intervalOptions, id: \.self) { hours in
-                            Button {
-                                Haptics.tap()
-                                settings.changeIntervalHours = hours
-                            } label: {
-                                Text(hours == 24 ? "每 24 小时" : "每 \(hours) 小时")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(settings.changeIntervalHours == hours ? Color.black : Color.white.opacity(0.85))
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .background {
-                                        if settings.changeIntervalHours == hours {
-                                            Capsule().fill(Color.white)
-                                        } else {
-                                            Capsule().fill(.white.opacity(0.1))
-                                        }
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-
-            divider
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("触发时间表")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.white)
-                    Spacer()
-                    Button {
-                        UIPasteboard.general.string = settings.triggerTimesText
-                        Haptics.success()
-                        withAnimation(.easeOut(duration: 0.2)) { copiedToast = true }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-                            withAnimation(.easeIn(duration: 0.25)) { copiedToast = false }
-                        }
-                    } label: {
-                        Text("复制")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(.white.opacity(0.14), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-                Text("每天 \(settings.triggerTimes.count) 次：\(settings.triggerTimesText)")
-                    .font(.system(size: 13, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.75))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("按这个间隔换壁纸，需要把下面的时间点加成快捷指令的「特定时间」触发条件。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.45))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            divider
-
             VStack(alignment: .leading, spacing: 10) {
                 Button {
                     addShortcut()
@@ -239,7 +159,7 @@ struct SettingsView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "questionmark.circle")
-                        Text("配置说明（导入后怎么加定时触发）")
+                        Text("配置说明（图文步骤）")
                             .font(.system(size: 13, weight: .semibold))
                     }
                     .foregroundStyle(.white)
@@ -250,9 +170,35 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
             }
 
-            Text("iOS 不允许 App 自己创建定时任务或直接改壁纸：点上面的按钮会把已内置的快捷指令（随机竖屏壁纸 → 设置壁纸）交给「快捷指令」App 导入；导入后给它加上时间表里的「特定时间」触发并关闭「运行前确认」，之后到点就会在后台自动换壁纸，息屏也会运行，不需要再打开 App。")
+            divider
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("怎么让它定时自动换")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                autoGuideStep(number: "1", text: "点上面「一键添加」把「pap.er 自动换壁纸」导入快捷指令 App（只需一次，已导入可跳过）")
+                autoGuideStep(number: "2", text: "打开「快捷指令」App → 点开「pap.er 自动换壁纸」→ 添加触发条件 → 选「特定时间」，时间自己定、重复选「每天」；想一天换几次就多加几条（比如每 3 小时加 8 条）")
+                autoGuideStep(number: "3", text: "确认「运行前确认」已关闭（立即运行），并在 ⓘ → 隐私 里打开「锁定时允许运行」")
+                autoGuideStep(number: "4", text: "之后到点会在后台自动随机换壁纸，息屏/锁屏也会运行，不用打开 App（手机需开机；重启后要先解锁一次）")
+            }
+
+            Text("iOS 不允许 App 自己创建定时任务或直接改壁纸，所以「导入快捷指令」和「添加时间触发」需要你各点一次；加好触发之后就是全自动。快捷指令文件里只能放动作，时间触发没法由 App 预置。")
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.45))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func autoGuideStep(number: String, text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(number)
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(.black)
+                .frame(width: 20, height: 20)
+                .background(Color.white, in: Circle())
+            Text(text)
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.7))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

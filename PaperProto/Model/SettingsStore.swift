@@ -13,9 +13,6 @@ final class SettingsStore: ObservableObject {
         var title: String { self == .online ? "在线随机" : "我的收藏" }
     }
 
-    /// 自动换壁纸的可选间隔（小时）
-    static let intervalOptions: [Int] = [1, 2, 3, 4, 6, 8, 12, 24]
-
     /// 随机来源：在线栏目 / 我的收藏
     @Published var randomSource: RandomSource {
         didSet { UserDefaults.standard.set(randomSource.rawValue, forKey: Keys.randomSource) }
@@ -31,31 +28,10 @@ final class SettingsStore: ObservableObject {
         didSet { UserDefaults.standard.set(homePortraitOnly, forKey: Keys.homePortraitOnly) }
     }
 
-    /// 自动换壁纸间隔（小时），用于生成快捷指令的触发时间表
-    @Published var changeIntervalHours: Int {
-        didSet { UserDefaults.standard.set(changeIntervalHours, forKey: Keys.changeIntervalHours) }
-    }
-
-    /// 按间隔生成的每天触发时间（从 08:00 开始，每 N 小时一次，共 24 / N 次）
-    var triggerTimes: [String] {
-        let interval = max(1, min(24, changeIntervalHours))
-        let count = 24 / interval
-        return (0..<count).map { index in
-            let hour = (8 + index * interval) % 24
-            return String(format: "%02d:00", hour)
-        }
-    }
-
-    /// 例如 "08:00、14:00、20:00、02:00"
-    var triggerTimesText: String {
-        triggerTimes.joined(separator: "、")
-    }
-
     private enum Keys {
         static let randomSource = "paper.settings.randomSource"
         static let randomPortraitOnly = "paper.settings.randomPortraitOnly"
         static let homePortraitOnly = "paper.settings.homePortraitOnly"
-        static let changeIntervalHours = "paper.settings.changeIntervalHours"
     }
 
     private init() {
@@ -72,7 +48,5 @@ final class SettingsStore: ObservableObject {
         } else {
             homePortraitOnly = defaults.bool(forKey: Keys.homePortraitOnly)
         }
-        let savedInterval = defaults.integer(forKey: Keys.changeIntervalHours)
-        changeIntervalHours = Self.intervalOptions.contains(savedInterval) ? savedInterval : 6
     }
 }
