@@ -7,7 +7,6 @@ struct SettingsView: View {
     @EnvironmentObject private var library: LibraryStore
     @StateObject private var cache = CacheLibraryStore.shared
 
-    @State private var showGuide = false
     @State private var showClearFavorites = false
     @State private var cacheSizeText = "…"
     @State private var isClearingCache = false
@@ -55,11 +54,6 @@ struct SettingsView: View {
                         }
                     }
                 }
-            }
-            .sheet(isPresented: $showGuide) {
-                SetWallpaperGuide(saveState: .idle, onSave: {}, showsManualSteps: false)
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
             }
             .sheet(item: $shareItem) { item in
                 ActivityView(items: [item.url])
@@ -137,38 +131,20 @@ struct SettingsView: View {
 
             divider
 
-            VStack(alignment: .leading, spacing: 10) {
-                Button {
-                    addShortcut()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus.square.on.square")
-                        Text("一键添加「pap.er 自动换壁纸」快捷指令")
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 42)
-                    .background(Color.white, in: Capsule())
+            Button {
+                addShortcut()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus.square.on.square")
+                    Text("一键添加「pap.er 自动换壁纸」快捷指令")
+                        .font(.system(size: 14, weight: .semibold))
                 }
-                .buttonStyle(.plain)
-
-                Button {
-                    Haptics.tap()
-                    showGuide = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "questionmark.circle")
-                        Text("配置说明（图文步骤）")
-                            .font(.system(size: 13, weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 38)
-                    .background(.white.opacity(0.14), in: Capsule())
-                }
-                .buttonStyle(.plain)
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity)
+                .frame(height: 42)
+                .background(Color.white, in: Capsule())
             }
+            .buttonStyle(.plain)
 
             divider
 
@@ -177,7 +153,7 @@ struct SettingsView: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(.white.opacity(0.85))
                 autoGuideStep(number: "1", text: "点上面「一键添加」把「pap.er 自动换壁纸」导入快捷指令 App（只需一次，已导入可跳过）")
-                autoGuideStep(number: "2", text: "打开「快捷指令」App → 点开「pap.er 自动换壁纸」→ 添加触发条件 → 选「特定时间」，时间自己定、重复选「每天」；想一天换几次就多加几条（比如每 3 小时加 8 条）")
+                autoGuideStep(number: "2", text: "打开「快捷指令」App → 点开「pap.er 自动换壁纸」→ 添加触发条件 → 选「特定时间」、重复选「每天」。一条触发只能设一天里的一个时间点；想一天换几次就给同一条快捷指令多加几条「特定时间」触发（比如一天 3 次就加 3 条不同时间的）")
                 autoGuideStep(number: "3", text: "确认「运行前确认」已关闭（立即运行），并在 ⓘ → 隐私 里打开「锁定时允许运行」")
                 autoGuideStep(number: "4", text: "之后到点会在后台自动随机换壁纸，息屏/锁屏也会运行，不用打开 App（手机需开机；重启后要先解锁一次）")
             }
