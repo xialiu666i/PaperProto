@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM
+
+# xcodegen 生成的工程（由 project.yml 还原：xcodegen generate）
+PaperProto.xcodeproj/
+
+# 大体积原始截图（仓库只保留 Screenshots/preview 下的压缩版）
+Screenshots/*.png

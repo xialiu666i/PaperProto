@@ -1,0 +1,109 @@
+import Foundation
+import CoreGraphics
+
+struct PhotoURLs: Codable, Hashable {
+    let full: String?
+    let raw: String?
+    let thumb: String?
+    let small: String?
+    let wp: String?
+}
+
+struct PaperPhoto: Identifiable, Codable, Hashable {
+    let id: String
+    let type: String?
+    let color: String?
+    let blurHash: String?
+    let creator: String?
+    let urls: PhotoURLs
+    let width: Int?
+    let height: Int?
+    let link: String?
+    let linkable: Bool?
+    let heading: String?
+
+    /// 原图宽高比（宽 / 高）
+    var aspectRatio: CGFloat {
+        guard let width, let height, width > 0, height > 0 else { return 1 }
+        return CGFloat(width) / CGFloat(height)
+    }
+
+    /// 网格里展示用的比例，避免极端长图把单列撑得过高
+    var gridAspectRatio: CGFloat {
+        min(max(aspectRatio, 0.62), 1.45)
+    }
+
+    /// 是否竖屏（高 > 宽）
+    var isPortrait: Bool {
+        guard let width, let height, width > 0, height > 0 else { return false }
+        return height > width
+    }
+
+    var resolutionText: String? {
+        guard let width, let height, width > 0, height > 0 else { return nil }
+        return "\(width) × \(height)"
+    }
+
+    /// 分辨率分级（和 pap.er 一样在壁纸上显示 4K / 5K 角标）
+    enum ResolutionTier {
+        case k4
+        case k5
+
+        var label: String {
+            switch self {
+            case .k4: return "4K"
+            case .k5: return "5K"
+            }
+        }
+    }
+
+    /// 长边 ≥ 5120 记 5K，≥ 3840 记 4K，其余不显示角标
+    var resolutionTier: ResolutionTier? {
+        guard let width, let height, width > 0, height > 0 else { return nil }
+        let longest = max(width, height)
+        if longest >= 5120 { return .k5 }
+        if longest >= 3840 { return .k4 }
+        return nil
+    }
+
+    var titleText: String {
+        if let heading, !heading.isEmpty { return heading }
+        if let creator, !creator.isEmpty { return creator }
+        return "pap.er"
+    }
+
+    var linkURL: URL? {
+        guard let link, linkable != false else { return nil }
+        return URL(string: link)
+    }
+
+    var thumbURL: URL? { makeURL(urls.thumb ?? urls.small ?? urls.full) }
+    var previewURL: URL? { makeURL(urls.small ?? urls.thumb ?? urls.full) }
+    var fullURL: URL? { makeURL(urls.full ?? urls.wp ?? urls.raw ?? urls.small ?? urls.thumb) }
+
+    private func makeURL(_ string: String?) -> URL? {
+        guard let string, !string.isEmpty else { return nil }
+        return URL(string: string)
+    }
+}
+
+struct PaperList: Identifiable, Codable, Hashable {
+    let id: String
+    let name: String
+    let type: String?
+    let link: String?
+    let position: Int?
+    let description: String?
+}
+
+struct PhotoPage {
+    let entries: [PaperPhoto]
+    let after: String?
+}
+
+/// pap.er 接口的栏目 ID（按名字解析失败时的兜底）
+enum PaperLists {
+    static let discover = "37cbb42f-c0e0-4a62-8232-9c1bbdc757fe"
+    static let latest = "f91f9660-4168-4ca0-91dd-690e170a8b49"
+    static let portrait = "018a2304-9e21-444e-aeac-a28e590ad7c5"
+}
