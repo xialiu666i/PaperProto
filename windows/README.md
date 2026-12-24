@@ -4,16 +4,13 @@
 
 > 个人学习原型，**非官方**，不商用、不上架。数据来自 pap.er 的公开只读接口（`api.paperapp.net`，备用 `paper.nsns.in`），壁纸内容版权归原作者（Unsplash 等）所有。
 
-<details>
-<summary>旧版截图（改名前）</summary>
+## 截图
 
-| 壁纸首页（瀑布流 · 4K/5K 角标 · 主题色跟随壁纸 · 自绘标题栏） | 详情页（保存到本地 / 设为桌面壁纸） |
+| 发现（全部 / 仅竖屏 · 随机一张 / 换一批） | 详情页（保存到本地 / 设为桌面壁纸） |
 |---|---|
 | ![](Screenshots/01-feed.jpg) | ![](Screenshots/02-detail.jpg) |
-| **设置页（自动换壁纸 · 随机来源）** | **外观（主题色跟随壁纸 · 同步 Windows 主题色）· 壁纸库 / 缓存位置** |
+| **设置页（随机来源 · 自动换壁纸）** | **外观（主题色跟随壁纸 · 同步 Windows 主题色）· 壁纸库 / 缓存位置** |
 | ![](Screenshots/03-settings.jpg) | ![](Screenshots/04-appearance-cache.jpg) |
-
-</details>
 
 ## 功能
 

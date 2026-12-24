@@ -9,6 +9,16 @@
 - **iOS**：[Releases](https://github.com/xialiu666i/PaperProto/releases/latest) 提供未签名 IPA（`PaperProto-0.1.0.ipa`），用 AltStore / SideStore / Sideloadly 等工具以你自己的 Apple ID 重签安装，或按下方说明用 Xcode 自行构建。
 - **Windows**：运行 `windows\PaperProto.Windows`（`dotnet run -c Release`），或用 `powershell -ExecutionPolicy Bypass -File windows\publish.ps1` 发布单文件 `岚屿.exe`（自包含 .NET 运行时，无需另装 SDK）。详见 [`windows/README.md`](windows/README.md)。
 
+## 截图
+
+### Windows
+
+| 发现（全部 / 仅竖屏 · 随机一张 / 换一批） | 详情页（保存到本地 / 设为桌面壁纸） |
+|---|---|
+| ![](windows/Screenshots/01-feed.jpg) | ![](windows/Screenshots/02-detail.jpg) |
+| **设置页（随机来源 · 自动换壁纸）** | **外观（主题色跟随壁纸 · 同步 Windows 主题色）· 壁纸库 / 缓存位置** |
+| ![](windows/Screenshots/03-settings.jpg) | ![](windows/Screenshots/04-appearance-cache.jpg) |
+
 <details>
 <summary>旧版截图（改名前）</summary>
 
@@ -21,14 +31,6 @@
 | ![](Screenshots/preview/04-home-preview.jpg) | ![](Screenshots/preview/07-settings.jpg) | ![](Screenshots/preview/09-cached-images.jpg) |
 | **一键设为壁纸引导** | **设为壁纸说明** | **桌面图标** |
 | ![](Screenshots/preview/08-onetap-guide.jpg) | ![](Screenshots/preview/05-set-wallpaper-guide.jpg) | ![](Screenshots/preview/06-home-icon-name.jpg) |
-
-### Windows
-
-| 壁纸首页（瀑布流 · 4K/5K 角标 · 主题色跟随壁纸 · 自绘标题栏） | 详情页（保存到本地 / 设为桌面壁纸） |
-|---|---|
-| ![](windows/Screenshots/01-feed.jpg) | ![](windows/Screenshots/02-detail.jpg) |
-| **设置页（自动换壁纸 · 随机来源）** | **外观（主题色跟随壁纸 · 同步 Windows 主题色）· 壁纸库 / 缓存位置** |
-| ![](windows/Screenshots/03-settings.jpg) | ![](windows/Screenshots/04-appearance-cache.jpg) |
 
 </details>
 

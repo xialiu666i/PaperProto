@@ -31,7 +31,7 @@ def main():
             data = frame.read_bytes()
             # ICO 的宽高各占一个字节，256 以 0 表示。
             side = size % 256
-            header += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 24, len(data), offset)
+            header += struct.pack("<BBBBHHII", side, side, 0, 0, 1, 32, len(data), offset)  # PNG 帧按 32 位登记，否则 WPF 无法解码
             frames.append(data)
             offset += len(data)
         (WINDOWS / "app.ico").write_bytes(header + b"".join(frames))
