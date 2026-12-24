@@ -129,7 +129,16 @@ xcrun devicectl device process launch --device <你的设备UDID> com.xialiu.Pap
 
 ## Windows 版
 
-Windows 桌面版的实现规格见 [WINDOWS_PORT_SPEC.md](WINDOWS_PORT_SPEC.md)（接口细节、壁纸 / 多屏 / 托盘 / 自动换实现要点、UI 规格、里程碑与验收清单）。
+Windows 桌面版已实现（C# + WPF，.NET 8），源码与使用说明见 [`windows/README.md`](windows/README.md)：托盘常驻、瀑布流首页、4K/5K 角标、详情页、收藏 / 已缓存、多屏统一设壁纸、按间隔自动换壁纸（30 分钟 – 24 小时）、开机自启、单实例。
+
+```powershell
+cd windows\PaperProto.Windows
+dotnet run -c Release
+# 或发布单文件 exe（无需另装 .NET SDK）
+powershell -ExecutionPolicy Bypass -File windows\publish.ps1
+```
+
+实现规格与验收清单见 [WINDOWS_PORT_SPEC.md](WINDOWS_PORT_SPEC.md)。
 
 ## 数据来源与声明
 

@@ -1,0 +1,50 @@
+<UserControl x:Class="PaperProto.Windows.Views.FavoritesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:PaperProto.Windows.Controls">
+    <Grid Background="{StaticResource BgBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="28,22,28,10">
+            <TextBlock Text="收藏" Style="{StaticResource PageTitle}"/>
+            <TextBlock x:Name="CountText" Text="0 张" FontSize="12" Foreground="{StaticResource TextTertiaryBrush}" Margin="2,4,0,0"/>
+        </StackPanel>
+
+        <Grid Grid.Row="1">
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <ItemsControl x:Name="Items" Margin="20,4,16,28" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <controls:MasonryPanel Spacing="14" MinColumnWidth="220" MaxColumns="6"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="controls:MasonryPanel.AspectRatio" Value="{Binding GridAspectRatio}"/>
+                            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                            <Setter Property="VerticalAlignment" Value="Stretch"/>
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <controls:WallpaperCard CardClicked="OnCardClicked"
+                                                    FavoriteClicked="OnFavoriteClicked"
+                                                    SetWallpaperClicked="OnSetWallpaperClicked"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <!-- 空态 -->
+            <StackPanel x:Name="EmptyPanel" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="32,140,32,0" Visibility="Collapsed">
+                <TextBlock Text="&#xEB51;" FontFamily="{StaticResource IconFont}" FontSize="40" Foreground="#59FFFFFF" HorizontalAlignment="Center"/>
+                <TextBlock Text="还没有收藏的壁纸" FontSize="16" FontWeight="SemiBold" Foreground="#D9FFFFFF" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+                <TextBlock Text="在壁纸卡片右上角点一下心形，就能把喜欢的壁纸收藏到这里" FontSize="12" Foreground="#80FFFFFF"
+                           TextAlignment="Center" TextWrapping="Wrap" MaxWidth="340" Margin="0,8,0,0" LineHeight="19"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

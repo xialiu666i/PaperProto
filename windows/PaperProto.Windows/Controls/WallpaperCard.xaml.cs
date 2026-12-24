@@ -1,0 +1,124 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Animation;
+using PaperProto.Windows.Models;
+using PaperProto.Windows.ViewModels;
+
+namespace PaperProto.Windows.Controls;
+
+/// <summary>壁纸卡片点击事件参数（带对应的壁纸）</summary>
+public sealed class PhotoRoutedEventArgs : RoutedEventArgs
+{
+    public PaperPhoto Photo { get; }
+
+    public PhotoRoutedEventArgs(RoutedEvent routedEvent, PaperPhoto photo) : base(routedEvent)
+    {
+        Photo = photo;
+    }
+}
+
+/// <summary>
+/// 瀑布流壁纸卡片：圆角图片 + 4K/5K 角标 + 心形收藏 + 作者标签，hover 时底部出现「设为壁纸」。
+/// 点击卡片 / 心形 / 设为壁纸 分别抛出冒泡路由事件，由外层视图统一处理。
+/// </summary>
+public partial class WallpaperCard : UserControl
+{
+    public static readonly RoutedEvent CardClickedEvent = EventManager.RegisterRoutedEvent(
+        nameof(CardClicked), RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(WallpaperCard));
+
+    public static readonly RoutedEvent FavoriteClickedEvent = EventManager.RegisterRoutedEvent(
+        nameof(FavoriteClicked), RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(WallpaperCard));
+
+    public static readonly RoutedEvent SetWallpaperClickedEvent = EventManager.RegisterRoutedEvent(
+        nameof(SetWallpaperClicked), RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(WallpaperCard));
+
+    public event RoutedEventHandler CardClicked
+    {
+        add => AddHandler(CardClickedEvent, value);
+        remove => RemoveHandler(CardClickedEvent, value);
+    }
+
+    public event RoutedEventHandler FavoriteClicked
+    {
+        add => AddHandler(FavoriteClickedEvent, value);
+        remove => RemoveHandler(FavoriteClickedEvent, value);
+    }
+
+    public event RoutedEventHandler SetWallpaperClicked
+    {
+        add => AddHandler(SetWallpaperClickedEvent, value);
+        remove => RemoveHandler(SetWallpaperClickedEvent, value);
+    }
+
+    public WallpaperCard()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) => LoadThumb();
+        Loaded += (_, _) => LoadThumb();
+    }
+
+    private void LoadThumb()
+    {
+        if (DataContext is PhotoItem item)
+        {
+            _ = item.LoadThumbAsync();
+        }
+    }
+
+    private void OnRootClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (DataContext is PhotoItem item)
+        {
+            RaiseEvent(new PhotoRoutedEventArgs(CardClickedEvent, item.Photo));
+        }
+    }
+
+    private void OnFavoriteClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (DataContext is PhotoItem item)
+        {
+            RaiseEvent(new PhotoRoutedEventArgs(FavoriteClickedEvent, item.Photo));
+        }
+    }
+
+    private void OnSetWallpaperClick(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (DataContext is PhotoItem item && !item.IsSettingWallpaper)
+        {
+            RaiseEvent(new PhotoRoutedEventArgs(SetWallpaperClickedEvent, item.Photo));
+        }
+    }
+
+    // MARK: - hover 动画
+
+    private void OnMouseEnter(object sender, MouseEventArgs e) => ShowHoverButton();
+
+    private void OnMouseLeave(object sender, MouseEventArgs e) => HideHoverButton();
+
+    private void ShowHoverButton()
+    {
+        HoverButton.Visibility = Visibility.Visible;
+        HoverButton.IsHitTestVisible = true;
+        var animation = new DoubleAnimation(1, TimeSpan.FromMilliseconds(140));
+        HoverButton.BeginAnimation(OpacityProperty, animation);
+    }
+
+    private void HideHoverButton()
+    {
+        HoverButton.IsHitTestVisible = false;
+        var animation = new DoubleAnimation(0, TimeSpan.FromMilliseconds(120));
+        animation.Completed += (_, _) =>
+        {
+            if (IsMouseOver) return;
+            HoverButton.Visibility = Visibility.Collapsed;
+            HoverButton.BeginAnimation(OpacityProperty, null);
+            HoverButton.Opacity = 0;
+        };
+        HoverButton.BeginAnimation(OpacityProperty, animation);
+    }
+}

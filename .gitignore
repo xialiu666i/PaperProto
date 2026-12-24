@@ -18,3 +18,9 @@ PaperProto.xcodeproj/
 
 # 大体积原始截图（仓库只保留 Screenshots/preview 下的压缩版）
 Screenshots/*.png
+
+# Windows (.NET / WPF)
+windows/**/bin/
+windows/**/obj/
+windows/dist/
+*.user

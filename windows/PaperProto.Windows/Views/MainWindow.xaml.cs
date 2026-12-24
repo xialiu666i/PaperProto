@@ -1,0 +1,346 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using PaperProto.Windows.Models;
+using PaperProto.Windows.Services;
+
+namespace PaperProto.Windows.Views;
+
+/// <summary>
+/// 主窗口：左侧导航（壁纸 / 收藏 / 已缓存 / 设置）+ 内容区 + 详情覆盖层 + Toast + 确认弹层；
+/// 托盘常驻，点关闭按钮最小化到托盘。
+/// </summary>
+public partial class MainWindow : Window
+{
+    private readonly AppServices _services;
+    private readonly FeedView _feedView;
+    private readonly FavoritesView _favoritesView;
+    private readonly CachedView _cachedView;
+    private readonly SettingsView _settingsView;
+    private readonly TrayService _tray;
+    private readonly DispatcherTimer _toastTimer;
+    private bool _ready;
+    private bool _navigating;
+    private bool _reallyExit;
+    private bool _trayHintShown;
+    private string _currentSection = "feed";
+    private Action? _confirmAction;
+
+    public MainWindow(AppServices services)
+    {
+        _services = services;
+        InitializeComponent();
+        RestoreWindowBounds();
+
+        _feedView = new FeedView(services);
+        _favoritesView = new FavoritesView(services, this);
+        _cachedView = new CachedView(services, this);
+        _settingsView = new SettingsView(services, this);
+        DetailOverlay.Init(services, this);
+
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.8) };
+        _toastTimer.Tick += (_, _) =>
+        {
+            _toastTimer.Stop();
+            ToastBorder.Visibility = Visibility.Collapsed;
+        };
+
+        _tray = new TrayService(services, BringToFront, OnTrayChangeNow, ExitApplication);
+
+        _services.AutoWallpaper.Changed += OnAutoWallpaperChanged;
+        _services.AutoWallpaper.Failed += OnAutoWallpaperFailed;
+        _services.AutoWallpaper.Start();
+
+        Application.Current.SessionEnding += (_, _) => _reallyExit = true;
+
+        _ready = true;
+        Loaded += async (_, _) =>
+        {
+            NavigateTo("feed");
+            await _feedView.InitializeAsync();
+        };
+    }
+
+    // MARK: - 窗口外观
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            int dark = 1;
+            DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
+            DwmSetWindowAttribute(hwnd, 19, ref dark, sizeof(int)); // 旧版 Windows 10 的属性号
+        }
+        catch { }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    private void RestoreWindowBounds()
+    {
+        var b = _services.Settings.Value.WindowBounds;
+        if (b == null) return;
+        if (b.Width >= MinWidth && b.Height >= MinHeight)
+        {
+            Width = Math.Min(b.Width, SystemParameters.VirtualScreenWidth);
+            Height = Math.Min(b.Height, SystemParameters.VirtualScreenHeight);
+        }
+        if (!double.IsNaN(b.Left) && !double.IsNaN(b.Top))
+        {
+            double vl = SystemParameters.VirtualScreenLeft;
+            double vt = SystemParameters.VirtualScreenTop;
+            double vw = SystemParameters.VirtualScreenWidth;
+            double vh = SystemParameters.VirtualScreenHeight;
+            // 至少有一部分窗口落在可见屏幕范围内才恢复位置
+            if (b.Left + 120 > vl && b.Left < vl + vw - 120 && b.Top + 60 > vt && b.Top < vt + vh - 60)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = b.Left;
+                Top = b.Top;
+            }
+        }
+        if (b.Maximized) WindowState = WindowState.Maximized;
+    }
+
+    private void SaveWindowBounds()
+    {
+        Rect rect = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+        if (rect.IsEmpty || double.IsNaN(rect.Left) || double.IsNaN(rect.Top)) return;
+        bool maximized = WindowState == WindowState.Maximized;
+        _services.Settings.Update(s => s.WindowBounds = new WindowBounds
+        {
+            Left = rect.Left,
+            Top = rect.Top,
+            Width = rect.Width,
+            Height = rect.Height,
+            Maximized = maximized,
+        });
+    }
+
+    /// <summary>把窗口带到前台（二次启动 / 托盘双击 / 托盘菜单「显示主窗口」）</summary>
+    public void BringToFront()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
+
+    // MARK: - 导航
+
+    private void OnNavChecked(object sender, RoutedEventArgs e)
+    {
+        if (_navigating || !_ready) return;
+        if (sender is FrameworkElement fe && fe.Tag is string section)
+        {
+            ShowSection(section);
+        }
+    }
+
+    public void NavigateTo(string section)
+    {
+        _navigating = true;
+        try
+        {
+            NavFeed.IsChecked = section == "feed";
+            NavFavorites.IsChecked = section == "favorites";
+            NavCached.IsChecked = section == "cached";
+            NavSettings.IsChecked = section == "settings";
+        }
+        finally
+        {
+            _navigating = false;
+        }
+        ShowSection(section);
+    }
+
+    private void ShowSection(string section)
+    {
+        if (DetailOverlay.IsOpen) DetailOverlay.Close();
+        switch (section)
+        {
+            case "favorites":
+                _currentSection = "favorites";
+                ContentHost.Content = _favoritesView;
+                _favoritesView.Rebuild();
+                break;
+            case "cached":
+                _currentSection = "cached";
+                ContentHost.Content = _cachedView;
+                _cachedView.Rebuild();
+                break;
+            case "settings":
+                _currentSection = "settings";
+                ContentHost.Content = _settingsView;
+                _settingsView.RefreshAll();
+                break;
+            default:
+                _currentSection = "feed";
+                ContentHost.Content = _feedView;
+                if (!_feedView.HasLoadedOnce) _ = _feedView.InitializeAsync();
+                break;
+        }
+    }
+
+    // MARK: - 详情
+
+    public void ShowDetail(PaperPhoto photo, IReadOnlyList<PaperPhoto>? siblings = null)
+    {
+        DetailOverlay.Show(photo, siblings);
+    }
+
+    // MARK: - Toast
+
+    public void ShowToast(string message, bool isError = false)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => ShowToast(message, isError)));
+            return;
+        }
+        ToastText.Text = message;
+        ToastIcon.Text = isError ? "\uE783" : "\uE73E";
+        ToastIcon.Foreground = isError ? System.Windows.Media.Brushes.Salmon : System.Windows.Media.Brushes.LightGreen;
+        ToastBorder.BorderBrush = isError
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x66, 0xFF, 0x45, 0x3A))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+        ToastBorder.Visibility = Visibility.Visible;
+        _toastTimer.Stop();
+        _toastTimer.Start();
+    }
+
+    // MARK: - 确认弹层
+
+    public void ShowConfirm(string title, string message, string confirmText, Action onConfirm)
+    {
+        ConfirmTitle.Text = title;
+        ConfirmMessage.Text = message;
+        ConfirmOkButton.Content = confirmText;
+        _confirmAction = onConfirm;
+        ConfirmOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void HideConfirm()
+    {
+        ConfirmOverlay.Visibility = Visibility.Collapsed;
+        _confirmAction = null;
+    }
+
+    private void OnConfirmCancel(object sender, RoutedEventArgs e) => HideConfirm();
+
+    private void OnConfirmOk(object sender, RoutedEventArgs e)
+    {
+        var action = _confirmAction;
+        HideConfirm();
+        action?.Invoke();
+    }
+
+    // MARK: - 自动换壁纸通知
+
+    private void OnAutoWallpaperChanged(PaperPhoto photo, string trigger)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            string text = trigger == "auto" ? $"已自动更换壁纸：{photo.CreatorText}" : $"已更换桌面壁纸：{photo.CreatorText}";
+            ShowToast(text);
+            if (!IsVisible || WindowState == WindowState.Minimized)
+            {
+                _tray.ShowBalloon("PaperProto 已更换壁纸", photo.CreatorText);
+            }
+        }));
+    }
+
+    private void OnAutoWallpaperFailed(string message)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            ShowToast(message, true);
+            if (!IsVisible || WindowState == WindowState.Minimized)
+            {
+                _tray.ShowBalloon("自动换壁纸失败", message);
+            }
+        }));
+    }
+
+    private async void OnTrayChangeNow()
+    {
+        await _services.AutoWallpaper.ChangeNowAsync("tray");
+    }
+
+    // MARK: - 键盘快捷键
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (DetailOverlay.IsOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                DetailOverlay.Close();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Left)
+            {
+                DetailOverlay.GoPrev();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Right)
+            {
+                DetailOverlay.GoNext();
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (ConfirmOverlay.Visibility == Visibility.Visible)
+        {
+            if (e.Key == Key.Escape)
+            {
+                HideConfirm();
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (e.Key == Key.R && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && _currentSection == "feed")
+        {
+            _ = _feedView.RefreshAsync();
+            e.Handled = true;
+        }
+    }
+
+    // MARK: - 关闭到托盘 / 退出
+
+    private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_reallyExit) return;
+        e.Cancel = true;
+        SaveWindowBounds();
+        Hide();
+        if (!_trayHintShown)
+        {
+            _trayHintShown = true;
+            _tray.ShowBalloon("PaperProto 仍在后台运行", "点托盘图标可重新打开窗口；右键菜单可退出或暂停自动换壁纸。");
+        }
+    }
+
+    public void ExitApplication()
+    {
+        _reallyExit = true;
+        SaveWindowBounds();
+        _tray.Dispose();
+        _services.AutoWallpaper.Dispose();
+        Close();
+        Application.Current.Shutdown();
+    }
+}

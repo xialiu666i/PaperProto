@@ -1,0 +1,134 @@
+<Window x:Class="PaperProto.Windows.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:PaperProto.Windows.Views"
+        Title="PaperProto" Width="1200" Height="800" MinWidth="920" MinHeight="620"
+        Background="#FF000000" WindowStartupLocation="CenterScreen"
+        Icon="/Assets/app.ico" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        FontFamily="{StaticResource UiFont}" Foreground="White"
+        Closing="OnWindowClosing" PreviewKeyDown="OnPreviewKeyDown">
+    <Window.Resources>
+        <!-- 侧栏导航项 -->
+        <Style x:Key="NavRadio" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#B3FFFFFF"/>
+            <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1FFFFFFF"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="IsChecked" Value="False"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Bd" Property="Background" Value="#0DFFFFFF"/>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="208"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ============ 侧栏 ============ -->
+        <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" BorderBrush="#10FFFFFF" BorderThickness="0,0,1,0">
+            <DockPanel Margin="14,20,14,16">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,26">
+                    <Border Width="34" Height="34" CornerRadius="9" Background="Black" BorderBrush="#26FFFFFF" BorderThickness="1">
+                        <Image Source="/Assets/appicon.png" Width="28" Height="28"/>
+                    </Border>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="PaperProto" FontSize="15" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="桌面壁纸 · 0.1.0" FontSize="10.5" Foreground="{StaticResource TextTertiaryBrush}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock DockPanel.Dock="Bottom" Text="个人学习原型 · 非官方" FontSize="10.5" Foreground="#59FFFFFF" Margin="8,0,0,2"/>
+
+                <StackPanel>
+                    <RadioButton x:Name="NavFeed" Style="{StaticResource NavRadio}" GroupName="Nav" IsChecked="True" Tag="feed" Checked="OnNavChecked">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                            <TextBlock Text="壁纸" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="NavFavorites" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="favorites" Checked="OnNavChecked">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xEB51;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                            <TextBlock Text="收藏" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="NavCached" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="cached" Checked="OnNavChecked">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                            <TextBlock Text="已缓存" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="NavSettings" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="settings" Checked="OnNavChecked">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                            <TextBlock Text="设置" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </RadioButton>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ============ 内容区 ============ -->
+        <Grid Grid.Column="1">
+            <ContentControl x:Name="ContentHost" Focusable="False"/>
+
+            <!-- 详情覆盖层 -->
+            <views:DetailView x:Name="DetailOverlay" Visibility="Collapsed" Panel.ZIndex="5"/>
+
+            <!-- Toast 提示 -->
+            <Border x:Name="ToastBorder" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,28"
+                    CornerRadius="18" Background="#F21C1C1E" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="16,10"
+                    Visibility="Collapsed" IsHitTestVisible="False" Panel.ZIndex="10">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.45" Color="Black"/>
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="ToastIcon" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="ToastText" FontSize="13" Foreground="White" Margin="8,0,0,0" VerticalAlignment="Center"
+                               MaxWidth="560" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 确认弹层 -->
+            <Grid x:Name="ConfirmOverlay" Visibility="Collapsed" Background="#B3000000" Panel.ZIndex="20">
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="390" CornerRadius="20" Background="#1C1C1E"
+                        BorderBrush="#26FFFFFF" BorderThickness="1" Padding="22,20">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="32" ShadowDepth="6" Opacity="0.5" Color="Black"/>
+                    </Border.Effect>
+                    <StackPanel>
+                        <TextBlock x:Name="ConfirmTitle" FontSize="16" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ConfirmMessage" FontSize="13" Foreground="#99FFFFFF" TextWrapping="Wrap" LineHeight="20" Margin="0,8,0,0"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                            <Button Content="取消" Style="{StaticResource SmallSecondaryPill}" Height="34" Padding="18,0" Click="OnConfirmCancel"/>
+                            <Button x:Name="ConfirmOkButton" Content="确定" Style="{StaticResource SmallPrimaryPill}" Height="34" Padding="18,0" Margin="10,0,0,0" Click="OnConfirmOk"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>
