@@ -127,6 +127,10 @@ xcrun devicectl device process launch --device <你的设备UDID> com.xialiu.Pap
 
 通过 `DEVICECTL_CHILD_PAPER_DEMO=lock xcrun devicectl device process launch ...` 传入。
 
+## Windows 版
+
+Windows 桌面版的实现规格见 [WINDOWS_PORT_SPEC.md](WINDOWS_PORT_SPEC.md)（接口细节、壁纸 / 多屏 / 托盘 / 自动换实现要点、UI 规格、里程碑与验收清单）。
+
 ## 数据来源与声明
 
 - 本项目是**非官方的个人学习原型**，与 pap.er 官方无关。
