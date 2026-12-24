@@ -6,10 +6,10 @@
     <Grid x:Name="Root" Background="Transparent" MouseLeftButtonUp="OnRootClick">
 
         <!-- 占位底色（加载中 / 图片失败时显示 photo.color） -->
-        <Border CornerRadius="18" Background="{Binding ColorHex, Converter={StaticResource HexBrush}}"/>
+        <Border CornerRadius="14" Background="{Binding ColorHex, Converter={StaticResource HexBrush}}"/>
 
         <!-- 图片：ImageBrush 等比裁切填充，圆角由 Border 裁剪 -->
-        <Border CornerRadius="18" Background="{Binding Thumb, Converter={StaticResource ImageBrush}}"
+        <Border CornerRadius="14" Background="{Binding Thumb, Converter={StaticResource ImageBrush}}"
                 RenderOptions.BitmapScalingMode="HighQuality"/>
 
         <!-- 无图时的占位小图标 -->
@@ -18,28 +18,28 @@
                    Visibility="{Binding Thumb, Converter={StaticResource NullToVis}, ConverterParameter=invert}"/>
 
         <!-- 底部渐变 -->
-        <Border CornerRadius="18" IsHitTestVisible="False">
+        <Border CornerRadius="14" IsHitTestVisible="False">
             <Border.Background>
-                <LinearGradientBrush StartPoint="0.5,0.3" EndPoint="0.5,1">
+                <LinearGradientBrush StartPoint="0.5,0.62" EndPoint="0.5,1">
                     <GradientStop Color="#00000000" Offset="0"/>
-                    <GradientStop Color="#99000000" Offset="1"/>
+                    <GradientStop Color="#B3000000" Offset="1"/>
                 </LinearGradientBrush>
             </Border.Background>
         </Border>
 
         <!-- 描边 -->
-        <Border CornerRadius="18" BorderBrush="#14FFFFFF" BorderThickness="1" IsHitTestVisible="False"/>
+        <Border CornerRadius="14" BorderBrush="#14FFFFFF" BorderThickness="1" IsHitTestVisible="False"/>
 
         <!-- 4K / 5K 角标 -->
-        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" CornerRadius="6" Background="#61000000" Padding="6,3"
+        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" CornerRadius="6" Background="#A8000000" Padding="6,3"
                 Visibility="{Binding ResolutionLabel, Converter={StaticResource StringToVis}}">
             <TextBlock Text="{Binding ResolutionLabel}" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="Bold">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
-                        <Setter Property="Foreground" Value="#FFFFA629"/>
+                        <Setter Property="Foreground" Value="{StaticResource Badge4KBrush}"/>
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding ResolutionLabel}" Value="5K">
-                                <Setter Property="Foreground" Value="#FF59C7FA"/>
+                                <Setter Property="Foreground" Value="{StaticResource Badge5KBrush}"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -58,7 +58,7 @@
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsFavorite}" Value="True">
                                 <Setter Property="Text" Value="&#xEB52;"/>
-                                <Setter Property="Foreground" Value="#FFFF453A"/>
+                                <Setter Property="Foreground" Value="{StaticResource HeartRedBrush}"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -67,14 +67,14 @@
         </Button>
 
         <!-- 底部：作者标签 + hover 时出现的「设为壁纸」 -->
-        <Grid VerticalAlignment="Bottom" Margin="8">
+        <Grid VerticalAlignment="Bottom" Margin="14,0,12,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center" Background="#47000000" CornerRadius="11" Padding="8,3" IsHitTestVisible="False">
-                <TextBlock Text="{Binding CreatorText}" FontFamily="{StaticResource UiFont}" FontSize="11" FontWeight="Medium"
-                           Foreground="#E6FFFFFF" TextTrimming="CharacterEllipsis" MaxWidth="220"/>
+            <Border Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
+                <TextBlock Text="{Binding CreatorText}" FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="SemiBold"
+                           Foreground="White" TextTrimming="CharacterEllipsis"/>
             </Border>
             <Button x:Name="HoverButton" Grid.Column="1" Margin="8,0,0,0" Visibility="Collapsed" Opacity="0" IsHitTestVisible="False"
                     Style="{StaticResource CardActionButton}" Click="OnSetWallpaperClick"

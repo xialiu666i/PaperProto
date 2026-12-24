@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-生成两条 pap.er 快捷指令（未签名 plist），随后用 macOS 的 `shortcuts sign` 签名：
+生成两条岚屿快捷指令（未签名 plist），随后用 macOS 的 `shortcuts sign` 签名：
 
-    # 1) 自动换壁纸：随机竖屏壁纸 → 设为锁屏壁纸（设置页「一键添加」用）
-    python3 Design/make_shortcut.py auto /tmp/pap.er-auto-unsigned.shortcut
-    shortcuts sign -i /tmp/pap.er-auto-unsigned.shortcut -o Resources/pap.er-auto.shortcut -m anyone
+    # 1) 自动换壁纸：随机竖屏壁纸 → 设为锁屏壁纸（设置页「添加」用）
+    python3 Design/make_shortcut.py auto /tmp/lanyu-auto-unsigned.shortcut
+    shortcuts sign -i /tmp/lanyu-auto-unsigned.shortcut -o Resources/lanyu-auto.shortcut -m anyone
 
-    # 2) 一键设壁纸：接收「快捷指令输入」里的图片 URL → 下载 → 设为锁屏壁纸（详情页「一键设为壁纸」用）
-    python3 Design/make_shortcut.py set /tmp/pap.er-set-unsigned.shortcut
-    shortcuts sign -i /tmp/pap.er-set-unsigned.shortcut -o Resources/pap.er-set.shortcut -m anyone
+    # 2) 一键设壁纸：接收「快捷指令输入」里的图片 URL → 下载 → 设为锁屏壁纸（详情页「设为壁纸」用）
+    python3 Design/make_shortcut.py set /tmp/lanyu-set-unsigned.shortcut
+    shortcuts sign -i /tmp/lanyu-set-unsigned.shortcut -o Resources/lanyu-set.shortcut -m anyone
 """
 import plistlib
 import sys
@@ -16,7 +16,7 @@ import uuid
 
 BUNDLE_ID = "com.xialiu.PaperProto"
 TEAM_ID = "CG3G9Z54FT"
-APP_NAME = "pap.er"
+APP_NAME = "岚屿"
 INTENT_NAME = "RandomWallpaperIntent"
 
 
@@ -67,7 +67,7 @@ def root(actions: list, name: str) -> dict:
 
 
 def build_auto(location: str = "Lock Screen") -> dict:
-    """随机竖屏壁纸（pap.er 的 App Intent）→ 设为壁纸"""
+    """随机竖屏壁纸（岚屿 的 App Intent）→ 设为壁纸"""
     intent_uuid = str(uuid.uuid4()).upper()
     random_wallpaper = {
         "WFWorkflowActionIdentifier": f"{BUNDLE_ID}.{INTENT_NAME}",
@@ -84,7 +84,7 @@ def build_auto(location: str = "Lock Screen") -> dict:
     }
     return root(
         [random_wallpaper, wallpaper_action(action_output_ref(intent_uuid, "随机壁纸"), location)],
-        "pap.er 自动换壁纸",
+        "岚屿 自动换壁纸",
     )
 
 
@@ -109,17 +109,17 @@ def build_set(location: str = "Lock Screen") -> dict:
     }
     return root(
         [download, wallpaper_action(action_output_ref(download_uuid, "Contents of URL"), location)],
-        "pap.er 一键设壁纸",
+        "岚屿 一键设壁纸",
     )
 
 
 def main():
     kind = sys.argv[1] if len(sys.argv) > 1 else "auto"
-    out = sys.argv[2] if len(sys.argv) > 2 else f"/tmp/pap.er-{kind}-unsigned.shortcut"
+    out = sys.argv[2] if len(sys.argv) > 2 else f"/tmp/lanyu-{kind}-unsigned.shortcut"
     location = sys.argv[3] if len(sys.argv) > 3 else "Lock Screen"
     data = build_auto(location) if kind == "auto" else build_set(location)
     with open(out, "wb") as f:
-        plistlib.dump(data, f, fmt=plistlib.FMT_XML)
+        plistlib.dump(data, f, fmt=plistlib.FMT_BINARY)
     print("wrote", out)
 
 

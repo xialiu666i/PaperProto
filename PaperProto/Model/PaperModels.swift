@@ -69,7 +69,7 @@ struct PaperPhoto: Identifiable, Codable, Hashable {
     var titleText: String {
         if let heading, !heading.isEmpty { return heading }
         if let creator, !creator.isEmpty { return creator }
-        return "pap.er"
+        return "未命名壁纸"
     }
 
     var linkURL: URL? {

@@ -74,7 +74,7 @@ public sealed class PaperPhoto
         {
             if (!string.IsNullOrEmpty(Heading)) return Heading!;
             if (!string.IsNullOrEmpty(Creator)) return Creator!;
-            return "pap.er";
+            return "未命名壁纸";
         }
     }
 

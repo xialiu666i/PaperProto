@@ -15,4 +15,4 @@ dotnet publish $proj -c Release -r win-x64 --self-contained true `
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)" }
 Get-ChildItem $out | Select-Object Name, Length
 Write-Host ""
-Write-Host ("Output: " + (Join-Path $out "PaperProto.exe"))
+Write-Host ("Output: " + (Join-Path $out "岚屿.exe"))

@@ -40,7 +40,30 @@ enum Haptics {
     }
 }
 
-/// 半透明毛玻璃圆形图标（macOS 版 pap.er 的「精致小按钮」在 iOS 上的对应物）
+enum Lanyu {
+    static let canvas = Color(white: 0.055)
+    static let surface = Color(white: 0.107)
+    static let lime = Color(red: 0.84, green: 1, blue: 0.16)
+    static let muted = Color(white: 0.7)
+    static let coral = Color(red: 1, green: 0.39, blue: 0.42)
+}
+
+struct BrandLabel: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Image("Brand")
+                .resizable()
+                .frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+            Text("岚屿")
+                .font(.title.bold())
+                .tracking(2)
+        }
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 struct GlassIconLabel: View {
     let systemName: String
     var active: Bool = false
@@ -48,15 +71,10 @@ struct GlassIconLabel: View {
     var body: some View {
         Image(systemName: systemName)
             .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(active ? Color.black : Color.white)
-            .frame(width: 40, height: 40)
-            .background {
-                if active {
-                    Circle().fill(Color.white)
-                } else {
-                    Circle().fill(.ultraThinMaterial)
-                }
-            }
+            .foregroundStyle(active ? Lanyu.coral : Color.white)
+            .frame(width: 44, height: 44)
+            .background(.black.opacity(0.55), in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.18)))
     }
 }
 
@@ -73,51 +91,15 @@ struct GlassIconButton: View {
     }
 }
 
-/// 深色界面下的开关：开 = 白底黑钮，关 = 半透明底白钮
-struct PaperToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 12) {
-            configuration.label
-            Spacer(minLength: 8)
-            Button {
-                Haptics.tap()
-                withAnimation(.snappy(duration: 0.2)) { configuration.isOn.toggle() }
-            } label: {
-                ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                    Capsule()
-                        .fill(configuration.isOn ? Color.white : Color.white.opacity(0.18))
-                        .frame(width: 50, height: 30)
-                    Circle()
-                        .fill(configuration.isOn ? Color.black : Color.white.opacity(0.85))
-                        .frame(width: 24, height: 24)
-                        .padding(3)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isButton)
-        }
-    }
-}
-
-/// pap.er 同款分辨率角标：4K 橙色字、5K 蓝色字，深色半透明圆角底
 struct ResolutionBadge: View {
     let tier: PaperPhoto.ResolutionTier
 
     var body: some View {
         Text(tier.label)
             .font(.system(size: 11, weight: .heavy, design: .rounded))
-            .foregroundStyle(textColor)
+            .foregroundStyle(tier == .k5 ? Lanyu.lime : Color.white)
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
-            .background(.black.opacity(0.38), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-    }
-
-    private var textColor: Color {
-        switch tier {
-        case .k4:
-            return Color(red: 1.0, green: 0.65, blue: 0.16)
-        case .k5:
-            return Color(red: 0.35, green: 0.78, blue: 0.98)
-        }
+            .background(.black.opacity(0.66), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }

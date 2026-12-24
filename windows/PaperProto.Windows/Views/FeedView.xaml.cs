@@ -36,7 +36,7 @@ public partial class FeedView : UserControl
         _services.Library.Changed += OnLibraryChanged;
 
         PortraitToggle.IsChecked = _vm.PortraitOnly;
-        UpdatePortraitHint();
+        AllDirections.IsChecked = !_vm.PortraitOnly;
         UpdateState();
     }
 
@@ -71,12 +71,6 @@ public partial class FeedView : UserControl
         RefreshButton.IsEnabled = !_vm.IsLoading;
     }
 
-    private void UpdatePortraitHint(bool? value = null)
-    {
-        bool on = value ?? _vm.PortraitOnly;
-        PortraitHint.Text = on ? "只显示竖屏壁纸" : "显示全部方向的壁纸";
-    }
-
     private void OnLibraryChanged()
     {
         _vm.SyncFavorites();
@@ -87,8 +81,9 @@ public partial class FeedView : UserControl
     private async void OnPortraitToggleClick(object sender, RoutedEventArgs e)
     {
         bool value = PortraitToggle.IsChecked == true;
+        if (_vm.PortraitOnly == value) return;
+        System.Diagnostics.Debug.WriteLine($"[岚屿] 发现页方向切换，portraitOnly={value}");
         _services.Settings.Update(s => s.PortraitOnly = value);
-        UpdatePortraitHint(value);
         Scroller.ScrollToTop();
         await _vm.SetPortraitOnlyAsync(value);
     }

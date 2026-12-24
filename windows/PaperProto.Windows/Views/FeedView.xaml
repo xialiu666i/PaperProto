@@ -8,59 +8,41 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- 顶部栏 -->
-        <Grid Grid.Row="0" Margin="28,22,28,10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="壁纸" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="RandomButton" Style="{StaticResource SecondaryPill}" Height="38" Padding="15,0"
-                        Click="OnRandomClick" ToolTip="随机取一张壁纸（来源跟随设置里的「随机来源」）">
-                    <Grid>
-                        <StackPanel x:Name="RandomContent" Orientation="Horizontal">
-                            <TextBlock Text="&#xE8B1;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center"/>
-                            <TextBlock Text="随机" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                        <controls:Spinner x:Name="RandomSpinner" Width="16" Height="16" Visibility="Collapsed"/>
-                    </Grid>
-                </Button>
-                <Button x:Name="RefreshButton" Style="{StaticResource SecondaryPill}" Height="38" Padding="15,0" Margin="10,0,0,0"
-                        Click="OnRefreshClick" ToolTip="换一批壁纸 (Ctrl+R)">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center"/>
-                        <TextBlock Text="刷新" Margin="6,0,0,0" VerticalAlignment="Center"/>
+        <!-- 方向选择固定在滚动区外，浏览长列表时也可切换。 -->
+        <DockPanel Grid.Row="0" Margin="26,10,26,20" LastChildFill="False">
+            <TextBlock Text="发现" Style="{StaticResource PageTitle}" VerticalAlignment="Center"/>
+            <Border Background="{StaticResource CardBrush}" CornerRadius="20" Padding="3" Margin="20,0,0,0">
+                <UniformGrid Rows="1">
+                    <RadioButton x:Name="AllDirections" Style="{StaticResource SegmentRadio}" GroupName="Orientation"
+                                 Content="全部" Click="OnPortraitToggleClick"/>
+                    <RadioButton x:Name="PortraitToggle" Style="{StaticResource SegmentRadio}" GroupName="Orientation"
+                                 Content="仅竖屏" Click="OnPortraitToggleClick"/>
+                </UniformGrid>
+            </Border>
+            <Button DockPanel.Dock="Right" x:Name="RandomButton" Style="{StaticResource PrimaryPill}" MinWidth="118"
+                    Background="{StaticResource BrandBrush}" Foreground="Black"
+                    Click="OnRandomClick" ToolTip="按设置中的随机来源打开一张壁纸">
+                <Grid>
+                    <StackPanel x:Name="RandomContent" Orientation="Horizontal">
+                        <TextBlock Text="&#xE8B1;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock Text="随机一张" Margin="8,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
-                </Button>
-            </StackPanel>
-        </Grid>
+                    <controls:Spinner x:Name="RandomSpinner" Width="18" Height="18" Foreground="Black" Visibility="Collapsed"/>
+                </Grid>
+            </Button>
+            <Button DockPanel.Dock="Right" x:Name="RefreshButton" Style="{StaticResource SecondaryPill}" Margin="0,0,10,0"
+                    Click="OnRefreshClick" ToolTip="换一批壁纸 (Ctrl+R)">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                    <TextBlock Text="换一批" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </DockPanel>
 
-        <!-- 内容区 -->
         <Grid Grid.Row="1">
             <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                           ScrollChanged="OnScrollChanged" Focusable="False">
-                <StackPanel Margin="20,4,16,28">
-                    <!-- 仅竖屏 开关 -->
-                    <Border Background="#14FFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="16"
-                            Padding="16,10" Margin="8,0,8,14">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="15"
-                                       Foreground="#D9FFFFFF" VerticalAlignment="Center"/>
-                            <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="仅竖屏" FontSize="14" FontWeight="SemiBold" Foreground="White"/>
-                                <TextBlock x:Name="PortraitHint" Text="显示全部方向的壁纸" FontSize="11" Foreground="#80FFFFFF" Margin="0,1,0,0"/>
-                            </StackPanel>
-                            <ToggleButton x:Name="PortraitToggle" Grid.Column="2" Style="{StaticResource PaperToggle}"
-                                          VerticalAlignment="Center" Click="OnPortraitToggleClick" ToolTip="仅显示竖屏壁纸"/>
-                        </Grid>
-                    </Border>
-
+                <StackPanel Margin="26,0,20,28">
                     <!-- 瀑布流 -->
                     <ItemsControl x:Name="FeedItems" Focusable="False">
                         <ItemsControl.ItemsPanel>

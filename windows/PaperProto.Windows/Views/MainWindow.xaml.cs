@@ -362,7 +362,7 @@ public partial class MainWindow : Window
             ShowToast(text);
             if (!IsVisible || WindowState == WindowState.Minimized)
             {
-                _tray.ShowBalloon("PaperProto 已更换壁纸", photo.CreatorText);
+                _tray.ShowBalloon("岚屿已更换壁纸", photo.CreatorText);
             }
         }));
     }
@@ -436,7 +436,7 @@ public partial class MainWindow : Window
         if (!_trayHintShown)
         {
             _trayHintShown = true;
-            _tray.ShowBalloon("PaperProto 仍在后台运行", "点托盘图标可重新打开窗口；右键菜单可退出或暂停自动换壁纸。");
+            _tray.ShowBalloon("岚屿仍在后台运行", "点托盘图标可重新打开窗口；右键菜单可退出或暂停自动换壁纸。");
         }
     }
 

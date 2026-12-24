@@ -35,12 +35,12 @@ struct CachedImagesView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
                 .padding(.top, 4)
                 .padding(.bottom, 24)
             }
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(Lanyu.canvas.ignoresSafeArea())
         .navigationTitle("已缓存图片")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -49,13 +49,13 @@ struct CachedImagesView: View {
         VStack(spacing: 14) {
             Image(systemName: "photo.stack")
                 .font(.system(size: 40, weight: .medium))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(Lanyu.lime)
             Text("还没有缓存的图片")
                 .font(.headline)
                 .foregroundStyle(.white.opacity(0.85))
-            Text("打开壁纸详情页后，原图会缓存到本机并出现在这里；点开可预览，点右上角心形或长按可设为收藏")
+            Text("浏览过的原图会出现在这里，长按即可收藏。")
                 .font(.footnote)
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(Lanyu.muted)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
         }

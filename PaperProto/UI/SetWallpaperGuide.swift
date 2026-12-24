@@ -24,7 +24,7 @@ struct SetWallpaperGuide: View {
                 }
                 .padding(20)
             }
-            .background(Color(red: 0.06, green: 0.06, blue: 0.07).ignoresSafeArea())
+            .background(Lanyu.canvas.ignoresSafeArea())
             .navigationTitle("设为壁纸")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -38,17 +38,17 @@ struct SetWallpaperGuide: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("iOS 没有向第三方 App 开放直接设置壁纸的接口，所以 macOS 版「一键设为桌面」没法照搬。")
+            Text("手动设置墙纸")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(.white.opacity(0.85))
-            Text("手动换按下面两步；想让手机自动换（息屏时也能换），看最下面的快捷指令方案。")
+            Text("先保存照片，再到系统设置里选用。下方也有自动更换的设置步骤。")
                 .font(.system(size: 13))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(Lanyu.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Lanyu.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private var stepOne: some View {
@@ -76,7 +76,7 @@ struct SetWallpaperGuide: View {
                     .foregroundStyle(.black)
                     .padding(.horizontal, 16)
                     .frame(height: 40)
-                    .background(Color.white, in: Capsule())
+                    .background(Lanyu.lime, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(saveState == .saving || saveState == .saved)
@@ -114,7 +114,7 @@ struct SetWallpaperGuide: View {
             .font(.system(size: 13, weight: .bold, design: .rounded))
             .foregroundStyle(.black)
             .frame(width: 26, height: 26)
-            .background(Color.white, in: Circle())
+            .background(Lanyu.lime, in: Circle())
     }
 
     // MARK: - 快捷指令自动换壁纸
@@ -129,13 +129,13 @@ struct SetWallpaperGuide: View {
                     .foregroundStyle(.white)
             }
 
-            Text("pap.er 已经给「快捷指令」准备好动作，配置一次之后，到点自动随机挑一张新壁纸换上，不用解锁、息屏时也会运行。")
+            Text("岚屿 已经给「快捷指令」准备好动作，配置一次之后，到点自动随机挑一张新壁纸换上，不用解锁、息屏时也会运行。")
                 .font(.system(size: 13))
                 .foregroundStyle(.white.opacity(0.62))
                 .fixedSize(horizontal: false, vertical: true)
 
-            autoStep("在「设置 → 自动换壁纸」点「一键添加『pap.er 自动换壁纸』快捷指令」，在弹出的分享面板里选「快捷指令」并确认添加（内置了「随机壁纸 → 设置壁纸」两个动作；如果面板里没有「快捷指令」，选「存储到文件」，再到「文件」App 里点这个文件也能导入）")
-            autoStep("想手动新建也可以：快捷指令里新建 → 添加操作「pap.er 随机壁纸」（可选来源 / 仅竖屏）→ 再添加系统操作「设置壁纸」")
+            autoStep("在岚屿的「设置 → 自动换壁纸」中点「添加『岚屿 自动换壁纸』」，从分享面板选择「快捷指令」并确认添加。")
+            autoStep("也可以手动新建快捷指令，依次添加岚屿的「随机壁纸」和系统的「设置壁纸」动作。")
             autoStep("打开导入好的快捷指令，给它添加「特定时间」触发条件：一条触发只能设一天里的一个时间点（重复选「每天」）；想一天换几次就给同一条快捷指令多加几条触发条件")
             autoStep("确认「运行前确认」已关闭，并在 ⓘ → 隐私 里打开「锁定时允许运行」")
 
@@ -150,7 +150,7 @@ struct SetWallpaperGuide: View {
                 .foregroundStyle(.black)
                 .padding(.horizontal, 16)
                 .frame(height: 40)
-                .background(Color.white, in: Capsule())
+                .background(Lanyu.lime, in: Capsule())
             }
             .buttonStyle(.plain)
             .padding(.top, 2)
@@ -162,7 +162,7 @@ struct SetWallpaperGuide: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Lanyu.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func autoStep(_ text: String) -> some View {

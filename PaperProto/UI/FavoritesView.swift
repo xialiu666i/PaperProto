@@ -22,13 +22,13 @@ struct FavoritesView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 16)
                     .padding(.top, 4)
                     .padding(.bottom, 24)
                 }
             }
-            .background(Color.black.ignoresSafeArea())
-            .navigationTitle("收藏")
+            .background(Lanyu.canvas.ignoresSafeArea())
+            .navigationTitle("我的收藏")
             .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: PaperPhoto.self) { photo in
                 WallpaperDetailView(photo: photo)
@@ -40,13 +40,13 @@ struct FavoritesView: View {
         VStack(spacing: 14) {
             Image(systemName: "heart")
                 .font(.system(size: 40, weight: .medium))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(Lanyu.lime)
             Text("还没有收藏的壁纸")
                 .font(.headline)
                 .foregroundStyle(.white.opacity(0.85))
-            Text("在壁纸预览页点右上角的心形，就能把喜欢的壁纸收藏到这里")
+            Text("轻点壁纸右上角的心形，把喜欢的照片留在这里。")
                 .font(.footnote)
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(Lanyu.muted)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
         }

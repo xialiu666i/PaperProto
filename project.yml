@@ -33,7 +33,7 @@ targets:
     info:
       path: PaperProto/Support/Info.plist
       properties:
-        CFBundleDisplayName: pap.er
+        CFBundleDisplayName: 岚屿
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
         UILaunchScreen: {}

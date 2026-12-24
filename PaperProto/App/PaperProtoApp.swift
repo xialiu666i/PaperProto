@@ -11,7 +11,7 @@ struct PaperProtoApp: App {
                 .environmentObject(library)
                 .environmentObject(settings)
                 .preferredColorScheme(.dark)
-                .tint(.white)
+                .tint(Lanyu.lime)
         }
     }
 }

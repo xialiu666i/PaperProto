@@ -1,10 +1,11 @@
-# PaperProto for Windows
+# 岚屿 for Windows
 
-pap.er 风格的 Windows 桌面壁纸应用（C# + WPF，.NET 8），功能对齐本仓库的 iOS 版原型与根目录的 [WINDOWS_PORT_SPEC.md](../WINDOWS_PORT_SPEC.md)。
+岚屿桌面壁纸应用（C# + WPF，.NET 8），功能对齐本仓库的 iOS 版原型与根目录的 [WINDOWS_PORT_SPEC.md](../WINDOWS_PORT_SPEC.md)。
 
 > 个人学习原型，**非官方**，不商用、不上架。数据来自 pap.er 的公开只读接口（`api.paperapp.net`，备用 `paper.nsns.in`），壁纸内容版权归原作者（Unsplash 等）所有。
 
-## 截图
+<details>
+<summary>旧版截图（改名前）</summary>
 
 | 壁纸首页（瀑布流 · 4K/5K 角标 · 主题色跟随壁纸 · 自绘标题栏） | 详情页（保存到本地 / 设为桌面壁纸） |
 |---|---|
@@ -12,10 +13,12 @@ pap.er 风格的 Windows 桌面壁纸应用（C# + WPF，.NET 8），功能对�
 | **设置页（自动换壁纸 · 随机来源）** | **外观（主题色跟随壁纸 · 同步 Windows 主题色）· 壁纸库 / 缓存位置** |
 | ![](Screenshots/03-settings.jpg) | ![](Screenshots/04-appearance-cache.jpg) |
 
+</details>
+
 ## 功能
 
-- **壁纸首页**：Discover 栏目自适应多列瀑布流；「仅竖屏」开关；「随机」按钮（来源跟随设置）；「刷新」换一批（随机 1–24 页，记住上次那一批，重启后保持）；滚到底自动加载下一页
-- **4K / 5K 角标**（pap.er 同款：长边 ≥ 5120 → 5K 蓝，≥ 3840 → 4K 橙），详情页显示精确分辨率
+- **发现页**显示自适应多列瀑布流，顶部可选「全部」或「仅竖屏」。「随机一张」按设置中的来源取图。「换一批」随机选择 1–24 页，重启后保留上次的起始页。滚到底自动加载下一页
+- **4K / 5K 角标**（长边 ≥ 5120 显示青柠色 5K，3840–5119 显示白色 4K），详情页显示精确分辨率
 - **卡片**：心形收藏、hover 出现的「设为壁纸」一键设为桌面壁纸
 - **详情页**：先 small 预览再原图；保存到本地（默认「图片」文件夹）；设为桌面壁纸；收藏；打开原图链接；`←` / `→` 切上一张 / 下一张，`Esc` 返回
 - **主题色跟随壁纸**：从当前桌面壁纸提取主色（忽略过暗 / 接近灰的像素，按色相分 12 个桶、按饱和度 × 明度加权取权重最高的桶，再把饱和度 / 亮度调整到适合深色界面的范围；文字颜色按 WCAG 对比度自动取黑或白）。应用到开关打开态、分段选中项、主按钮、侧栏选中项与标题栏氛围光；设置壁纸后（卡片 / 详情 / 自动换壁纸 / 托盘）以及窗口回到前台时自动重新提取；灰度 / 很暗的壁纸回退默认白色主题。设置 → 外观 可查看色值与「重新提取」
@@ -25,7 +28,7 @@ pap.er 风格的 Windows 桌面壁纸应用（C# + WPF，.NET 8），功能对�
 - **自动换壁纸**：托盘常驻 + 按间隔（30 分钟 / 1 / 2 / 4 / 6 / 12 / 24 小时）后台自动换；方向（不限 / 仅横屏 / 仅竖屏）；随机来源（在线随机 / 我的收藏）；最近 50 条历史去重；用「上次更换时间 + 间隔」判断到期，睡眠唤醒不漂移
 - **多屏**：`所有显示器显示同一张`（Windows 8.1+ `IDesktopWallpaper`，居中裁剪铺满 Fill）
 - **缓存位置可更改**：设置 → 壁纸库 → 缓存位置 →「更改…」选择任意文件夹（支持跨盘），已缓存的原图 / 缩略图会迁移过去，桌面壁纸路径同步修正；「恢复默认」改回 `%LOCALAPPDATA%\PaperProto`
-- **托盘**：双击显示主窗口；右键菜单：显示主窗口 / 立即换一张 / 暂停自动换壁纸（勾选）/ 退出；点窗口关闭按钮最小化到托盘
+- **托盘**：双击显示主窗口；右键菜单：打开岚屿 / 立即换一张 / 暂停自动换壁纸（勾选）/ 退出；点窗口关闭按钮最小化到托盘
 - **设置页**：随机来源、自动换壁纸（开关 / 间隔 / 方向 / 多屏 / 开机自启 / 状态 / 立即换一张）、外观（主题色跟随壁纸）、壁纸库（收藏数、已缓存数、缓存大小、清除缓存、缓存位置、清空收藏）、关于
 - **其他**：开机自启（`HKCU\...\Run`）、单实例（二次启动唤起已有窗口）、窗口位置大小记忆、`Ctrl+R` 刷新
 
@@ -38,7 +41,7 @@ cd windows\PaperProto.Windows
 dotnet run -c Release
 ```
 
-调试构建：`dotnet build -c Debug`，产物在 `bin\Debug\net8.0-windows\PaperProto.exe`。
+调试构建：`dotnet build -c Debug`，产物在 `bin\Debug\net8.0-windows\岚屿.exe`。
 
 ## 发布单文件 exe
 
@@ -47,7 +50,7 @@ cd windows\PaperProto.Windows
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o ..\dist\win-x64
 ```
 
-产出 `windows\dist\win-x64\PaperProto.exe`（自包含 .NET 运行时，无需另装 SDK，双击即可运行）。
+产出 `windows\dist\win-x64\岚屿.exe`（自包含 .NET 运行时，无需另装 SDK，双击即可运行）。
 
 也可以直接运行仓库里的脚本：`powershell -ExecutionPolicy Bypass -File windows\publish.ps1`。
 
@@ -104,5 +107,5 @@ PaperProto.Windows/
 
 ## 声明
 
-- 非官方个人学习原型，与 pap.er 官方无关；pap.er 的名称、图标与在线壁纸数据版权归原作者所有
+- 非官方个人学习原型，与 pap.er 官方无关；在线壁纸版权归原作者所有
 - 仅供个人学习 / 自用，请勿商用或上架；如需公开发布，请替换为自有或已授权的内容源

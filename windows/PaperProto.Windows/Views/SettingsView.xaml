@@ -52,15 +52,14 @@
 
     <Grid Background="{StaticResource BgBrush}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-            <StackPanel MaxWidth="880" Margin="28,22,28,40" HorizontalAlignment="Center">
+            <StackPanel MaxWidth="880" Margin="26,10,26,40" HorizontalAlignment="Stretch">
                 <TextBlock Text="设置" Style="{StaticResource PageTitle}" Margin="0,0,0,20"/>
 
                 <!-- ============ 随机壁纸 ============ -->
-                <TextBlock Text="随机壁纸" Style="{StaticResource SectionLabel}"/>
+                <TextBlock Text="随机来源" Style="{StaticResource SectionLabel}"/>
                 <Border Style="{StaticResource SettingsCard}">
                     <StackPanel>
-                        <TextBlock Text="随机来源" Style="{StaticResource CardTitle}"/>
-                        <Border Background="#4D000000" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="19" Padding="4" Margin="0,10,0,0">
+                        <Border Background="#4D000000" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="19" Padding="4">
                             <UniformGrid Rows="1">
                                 <RadioButton x:Name="SourceOnline" Style="{StaticResource SegmentRadio}" GroupName="RandomSource"
                                              Content="在线随机" Checked="OnRandomSourceChanged"/>
@@ -69,7 +68,7 @@
                             </UniformGrid>
                         </Border>
                         <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,12,0,0"
-                                   Text="首页「随机」按钮、托盘菜单「立即换一张」和自动换壁纸都按这里的「随机来源」取图。首页随机是否只挑竖屏跟随壁纸页的「仅竖屏」开关；自动换壁纸的方向由下面的「壁纸方向」控制。"/>
+                                   Text="发现页、托盘和自动换壁纸共用此来源。发现页单独筛选方向。"/>
                     </StackPanel>
                 </Border>
 
@@ -138,7 +137,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="多屏：所有显示器显示同一张" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="开启后通过 Windows 的 IDesktopWallpaper 接口把同一张壁纸应用到所有显示器（居中裁剪铺满）；关闭则用系统默认方式设置" Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"/>
+                                <TextBlock Text="在所有显示器上居中铺满同一张图片，关闭后使用系统默认方式。" Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"/>
                             </StackPanel>
                             <ToggleButton x:Name="MultiMonitorToggle" Grid.Column="1" Style="{StaticResource PaperToggle}"
                                           VerticalAlignment="Center" Margin="16,0,0,0" Click="OnMultiMonitorClick"/>
@@ -196,7 +195,7 @@
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="主题色跟随壁纸" Style="{StaticResource CardTitle}"/>
                                 <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"
-                                           Text="从当前桌面壁纸提取主色，应用到开关、选中项、主按钮和标题栏氛围光；更换壁纸（App 内或系统里）后自动更新"/>
+                                           Text="桌面壁纸改变时，自动更新按钮、选中项和侧栏的颜色。"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                                 <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AccentBrush}"
@@ -218,7 +217,7 @@
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="同步 Windows 主题色" Style="{StaticResource CardTitle}"/>
                                 <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"
-                                           Text="把根据壁纸提取的主题色写入 Windows 系统主题色（任务栏 / 开始菜单 / 窗口高亮等）；关闭时恢复更改前的系统主题色"/>
+                                           Text="将主题色应用到任务栏、开始菜单和窗口。关闭后恢复原系统主题色。"/>
                             </StackPanel>
                             <ToggleButton x:Name="SyncAccentToggle" Grid.Column="1" Style="{StaticResource PaperToggle}"
                                           VerticalAlignment="Center" Margin="16,0,0,0" Click="OnSyncAccentClick"/>
@@ -304,7 +303,7 @@
                 </Border>
 
                 <!-- ============ 关于 ============ -->
-                <TextBlock Text="关于" Style="{StaticResource SectionLabel}" Margin="6,22,0,8"/>
+                <TextBlock Text="关于岚屿" Style="{StaticResource SectionLabel}" Margin="6,22,0,8"/>
                 <Border Style="{StaticResource SettingsCard}">
                     <StackPanel>
                         <Grid>
@@ -321,7 +320,7 @@
                         <StackPanel>
                             <TextBlock Text="数据来源" Style="{StaticResource CardTitle}"/>
                             <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"
-                                       Text="pap.er 公开只读接口（原型仅个人自用）；如需公开发布请替换为自有或已授权的内容源。"/>
+                                       Text="壁纸来自 pap.er 公开接口，版权归原作者所有。"/>
                         </StackPanel>
 
                         <Border Style="{StaticResource RowDivider}"/>
@@ -337,7 +336,7 @@
                         <StackPanel>
                             <TextBlock Text="声明" Style="{StaticResource CardTitle}"/>
                             <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,4,0,0" LineHeight="19"
-                                       Text="非官方个人学习原型，与 pap.er 官方无关；pap.er 的名称、图标与在线壁纸数据（内容来自 Unsplash 等）版权归原作者所有。仅供个人学习 / 自用，请勿商用或上架；如需公开发布，请替换为自有或已授权的内容源。"/>
+                                       Text="岚屿为非官方个人学习项目，仅供自用。公开发布前需取得内容授权。"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>

@@ -23,7 +23,7 @@ public sealed class TrayService : IDisposable
         _uiContext = SynchronizationContext.Current;
 
         var menu = new ContextMenuStrip();
-        var showItem = new ToolStripMenuItem("显示主窗口");
+        var showItem = new ToolStripMenuItem("打开岚屿");
         showItem.Click += (_, _) => showWindow();
         var changeItem = new ToolStripMenuItem("立即换一张");
         changeItem.Click += (_, _) => changeNow();
@@ -46,7 +46,7 @@ public sealed class TrayService : IDisposable
         _notifyIcon = new NotifyIcon
         {
             Icon = LoadIcon(),
-            Text = "PaperProto — pap.er 风格桌面壁纸",
+            Text = "岚屿 · 桌面壁纸",
             ContextMenuStrip = menu,
             Visible = true,
         };

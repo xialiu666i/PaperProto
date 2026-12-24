@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 「壁纸」首页：单个瀑布流列表 + 顶部「仅竖屏」开关
+/// 发现页的方向筛选同时控制瀑布流与随机预览。
 struct HomeView: View {
     @EnvironmentObject private var settings: SettingsStore
     @StateObject private var viewModel = FeedViewModel(listName: "Discover", fallbackListID: PaperLists.discover, portraitOnly: true)
@@ -12,35 +12,14 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    portraitToggleRow
-                        .padding(.horizontal, 16)
-                        .padding(.top, 4)
-                        .padding(.bottom, 6)
+                    header
                     FeedGridView(viewModel: viewModel)
                 }
             }
-            .background(Color.black.ignoresSafeArea())
-            .navigationTitle("壁纸")
-            .navigationBarTitleDisplayMode(.large)
+            .background(Lanyu.canvas.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: PaperPhoto.self) { photo in
                 WallpaperDetailView(photo: photo)
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: openRandom) {
-                        if isRandomLoading {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            HStack(spacing: 5) {
-                                Image(systemName: "shuffle")
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text("随机")
-                                    .font(.system(size: 14, weight: .semibold))
-                            }
-                        }
-                    }
-                    .accessibilityLabel("随机一张壁纸")
-                }
             }
             .task {
                 viewModel.portraitOnly = settings.homePortraitOnly
@@ -52,6 +31,7 @@ struct HomeView: View {
                 }
             }
             .onChange(of: settings.homePortraitOnly) { _, newValue in
+                print("[岚屿] 发现页方向切换，portraitOnly=\(newValue)")
                 Task { await viewModel.setPortraitOnly(newValue) }
             }
             .refreshable {
@@ -76,32 +56,51 @@ struct HomeView: View {
         }
     }
 
-    private var portraitToggleRow: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "iphone")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
-            VStack(alignment: .leading, spacing: 1) {
-                Text("仅竖屏")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text(settings.homePortraitOnly ? "只显示竖屏壁纸" : "显示全部方向的壁纸")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.5))
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                BrandLabel().fixedSize()
+                Spacer()
+                Button(action: openRandom) {
+                    Label("随机一张", systemImage: "shuffle")
+                        .font(.subheadline.bold())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .opacity(isRandomLoading ? 0 : 1)
+                        .overlay {
+                            if isRandomLoading { ProgressView().tint(.black) }
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .foregroundStyle(.black)
+                        .background(Lanyu.lime, in: Capsule())
+                }
+                .disabled(isRandomLoading)
+                .accessibilityLabel("随机一张壁纸")
             }
-            Spacer(minLength: 8)
-            Toggle(isOn: $settings.homePortraitOnly) { EmptyView() }
-                .toggleStyle(PaperToggleStyle())
-                .fixedSize()
-                .accessibilityLabel("仅竖屏")
+            HStack(spacing: 22) {
+                ForEach([false, true], id: \.self) { portrait in
+                    let selected = settings.homePortraitOnly == portrait
+                    Button {
+                        Haptics.tap()
+                        settings.homePortraitOnly = portrait
+                    } label: {
+                        Text(portrait ? "仅竖屏" : "全部")
+                            .font(.headline)
+                            .foregroundStyle(selected ? Color.white : Lanyu.muted)
+                            .frame(minHeight: 44)
+                            .overlay(alignment: .bottom) {
+                                if selected {
+                                    Capsule().fill(Lanyu.lime).frame(height: 3)
+                                }
+                            }
+                    }
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(.white.opacity(0.08), lineWidth: 1)
-        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
     }
 
     /// App 内随机按钮：来源跟随设置页「随机来源」，是否仅竖屏跟随首页的「仅竖屏」开关
@@ -150,7 +149,7 @@ struct FeedGridView: View {
                     }
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
             .padding(.top, 4)
 
             if viewModel.isLoadingMore {
@@ -167,7 +166,7 @@ struct FeedGridView: View {
             ProgressView()
             Text("正在加载壁纸…")
                 .font(.footnote)
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(Lanyu.muted)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 160)
@@ -186,7 +185,7 @@ struct FeedGridView: View {
                 Task { await viewModel.refresh() }
             }
             .buttonStyle(.borderedProminent)
-            .tint(.white)
+            .tint(Lanyu.lime)
             .foregroundStyle(.black)
         }
         .padding(.horizontal, 32)

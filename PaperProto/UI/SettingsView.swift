@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// 设置页（参考 macOS 版 pap.er 的设置结构：随机壁纸 / 壁纸库 / 自动换壁纸 / 关于）
 struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var library: LibraryStore
@@ -22,7 +21,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 24) {
                     randomCard
                     autoCard
                     libraryCard
@@ -32,7 +31,7 @@ struct SettingsView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 24)
             }
-            .background(Color.black.ignoresSafeArea())
+            .background(Lanyu.canvas.ignoresSafeArea())
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: PaperPhoto.self) { photo in
@@ -73,95 +72,46 @@ struct SettingsView: View {
     // MARK: - 随机壁纸
 
     private var randomCard: some View {
-        card("随机壁纸") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("随机来源")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
-                HStack(spacing: 4) {
-                    ForEach(SettingsStore.RandomSource.allCases) { item in
-                        Button {
-                            Haptics.tap()
-                            settings.randomSource = item
-                        } label: {
-                            Text(item.title)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(settings.randomSource == item ? Color.black : Color.white.opacity(0.85))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 9)
-                                .background {
-                                    if settings.randomSource == item {
-                                        Capsule().fill(Color.white)
-                                    }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(4)
-                .background(.black.opacity(0.3), in: Capsule())
-                .overlay {
-                    Capsule().strokeBorder(.white.opacity(0.1), lineWidth: 1)
+        card("随机来源", icon: "shuffle") {
+            Picker("随机来源", selection: $settings.randomSource) {
+                ForEach(SettingsStore.RandomSource.allCases) { item in
+                    Text(item.title).tag(item)
                 }
             }
-
-            Text("「pap.er 自动换壁纸」快捷指令和壁纸页右上角的「随机」按钮都按这里的「随机来源」取图；快捷指令是否只挑竖屏由下面「自动换壁纸」里的「仅竖屏」开关控制，壁纸页随机则跟随首页的「仅竖屏」开关。")
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.4))
-                .fixedSize(horizontal: false, vertical: true)
+            .pickerStyle(.segmented)
+            Text("发现页和自动换壁纸共用此来源，图片方向可分别设置。")
+                .font(.footnote)
+                .foregroundStyle(Lanyu.muted)
         }
     }
 
     // MARK: - 自动换壁纸
 
     private var autoCard: some View {
-        card("自动换壁纸") {
-            Toggle(isOn: $settings.randomPortraitOnly) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("仅竖屏")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.white)
-                    Text("「pap.er 自动换壁纸」快捷指令只挑竖屏壁纸（关闭则不限方向）")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .toggleStyle(PaperToggleStyle())
+        card("自动换壁纸", icon: "clock.arrow.circlepath") {
+            Toggle("仅竖屏", isOn: $settings.randomPortraitOnly)
+                .font(.subheadline.weight(.medium))
 
-            divider
-
-            Button {
-                addShortcut()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "plus.square.on.square")
-                    Text("一键添加「pap.er 自动换壁纸」快捷指令")
-                        .font(.system(size: 14, weight: .semibold))
-                }
-                .foregroundStyle(.black)
-                .frame(maxWidth: .infinity)
-                .frame(height: 42)
-                .background(Color.white, in: Capsule())
+            Button(action: addShortcut) {
+                Label("添加「岚屿 自动换壁纸」", systemImage: "plus")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(Lanyu.lime, in: Capsule())
             }
             .buttonStyle(.plain)
 
             divider
-
-            VStack(alignment: .leading, spacing: 10) {
-                Text("怎么让它定时自动换")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
-                autoGuideStep(number: "1", text: "点上面「一键添加」把「pap.er 自动换壁纸」导入快捷指令 App（只需一次，已导入可跳过）")
-                autoGuideStep(number: "2", text: "打开「快捷指令」App → 点开「pap.er 自动换壁纸」→ 添加触发条件 → 选「特定时间」、重复选「每天」。一条触发只能设一天里的一个时间点；想一天换几次就给同一条快捷指令多加几条「特定时间」触发（比如一天 3 次就加 3 条不同时间的）")
-                autoGuideStep(number: "3", text: "确认「运行前确认」已关闭（立即运行），并在 ⓘ → 隐私 里打开「锁定时允许运行」")
-                autoGuideStep(number: "4", text: "之后到点会在后台自动随机换壁纸，息屏/锁屏也会运行，不用打开 App（手机需开机；重启后要先解锁一次）")
+            DisclosureGroup("如何定时更换？") {
+                VStack(alignment: .leading, spacing: 12) {
+                    autoGuideStep(number: "1", text: "轻点上方按钮，在分享面板中选择「快捷指令」并确认添加。")
+                    autoGuideStep(number: "2", text: "打开「岚屿 自动换壁纸」，选好照片墙纸，再添加「特定时间」触发条件，重复选「每天」。一天换多次可添加多个时间。")
+                    autoGuideStep(number: "3", text: "选择立即运行，并在详情的「隐私」中开启「锁定时允许运行」。")
+                    autoGuideStep(number: "4", text: "到点后会自动更换。手机重启后，需先解锁一次。")
+                }
+                .padding(.top, 12)
             }
-
-            Text("iOS 不允许 App 自己创建定时任务或直接改壁纸，所以「导入快捷指令」和「添加时间触发」需要你各点一次；加好触发之后就是全自动。快捷指令文件里只能放动作，时间触发没法由 App 预置。")
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.45))
-                .fixedSize(horizontal: false, vertical: true)
+            .font(.subheadline.weight(.medium))
         }
     }
 
@@ -171,7 +121,7 @@ struct SettingsView: View {
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundStyle(.black)
                 .frame(width: 20, height: 20)
-                .background(Color.white, in: Circle())
+                .background(Lanyu.lime, in: Circle())
             Text(text)
                 .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.7))
@@ -182,7 +132,7 @@ struct SettingsView: View {
     // MARK: - 壁纸库
 
     private var libraryCard: some View {
-        card("壁纸库") {
+        card("壁纸库", icon: "photo.stack") {
             HStack {
                 Text("我的收藏")
                     .font(.system(size: 14, weight: .medium))
@@ -190,7 +140,7 @@ struct SettingsView: View {
                 Spacer()
                 Text("\(library.favorites.count) 张")
                     .font(.system(size: 13))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(Lanyu.muted)
             }
 
             divider
@@ -205,7 +155,7 @@ struct SettingsView: View {
                     Spacer()
                     Text("\(cache.photos.count) 张")
                         .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(Lanyu.muted)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.35))
@@ -222,12 +172,12 @@ struct SettingsView: View {
                         .foregroundStyle(.white)
                     Text("缩略图与原图的本地缓存，清掉不影响收藏")
                         .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(Lanyu.muted)
                 }
                 Spacer(minLength: 4)
                 Text(cacheSizeText)
                     .font(.system(size: 13))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(Lanyu.muted)
                 Button {
                     Task { await clearCache() }
                 } label: {
@@ -236,7 +186,7 @@ struct SettingsView: View {
                         .foregroundStyle(.black)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(Color.white, in: Capsule())
+                        .background(Lanyu.lime, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(isClearingCache)
@@ -264,15 +214,13 @@ struct SettingsView: View {
     // MARK: - 关于
 
     private var aboutCard: some View {
-        card("关于") {
+        card("关于", icon: "info.circle") {
             HStack {
-                Text("版本")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white)
+                BrandLabel()
                 Spacer()
                 Text(appVersion)
                     .font(.system(size: 13))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(Lanyu.muted)
             }
 
             divider
@@ -281,9 +229,9 @@ struct SettingsView: View {
                 Text("数据来源")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(.white)
-                Text("pap.er 公开只读接口（原型仅个人自用）；上架需替换为自有或已授权的内容源。")
+                Text("壁纸来自 pap.er 公开接口，版权归原作者所有，仅供个人学习使用。")
                     .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(Lanyu.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -295,7 +243,7 @@ struct SettingsView: View {
                     .foregroundStyle(.white)
                 Text("主 api.paperapp.net · 备 paper.nsns.in（主线路失败时自动切换）")
                     .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(Lanyu.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -303,18 +251,18 @@ struct SettingsView: View {
 
     // MARK: - 组件
 
-    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func card<Content: View>(_ title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.5))
+            Label(title, systemImage: icon)
+                .font(.headline)
+                .foregroundStyle(Lanyu.lime)
                 .padding(.leading, 4)
             VStack(alignment: .leading, spacing: 14) {
                 content()
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(Lanyu.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
     }
 
@@ -333,20 +281,22 @@ struct SettingsView: View {
 
     // MARK: - 操作
 
-    /// 把内置的已签名「pap.er 自动换壁纸」快捷指令通过分享面板交给「快捷指令」App 导入
+    /// 把内置的已签名「岚屿 自动换壁纸」快捷指令通过分享面板交给「快捷指令」App 导入
     private func addShortcut() {
         Haptics.tap()
-        guard let src = Bundle.main.url(forResource: "pap.er-auto", withExtension: "shortcut") else {
+        guard let src = Bundle.main.url(forResource: "lanyu-auto", withExtension: "shortcut") else {
+            print("[岚屿] 缺少自动换壁纸快捷指令")
             return
         }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("paper-shortcut", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let dst = dir.appendingPathComponent("pap.er 自动换壁纸.shortcut")
+        let dst = dir.appendingPathComponent("岚屿 自动换壁纸.shortcut")
         try? FileManager.default.removeItem(at: dst)
         do {
             try FileManager.default.copyItem(at: src, to: dst)
             shareItem = ShareItem(url: dst)
         } catch {
+            print("[岚屿] 快捷指令复制失败，改用内置文件：\(error)")
             shareItem = ShareItem(url: src)
         }
     }

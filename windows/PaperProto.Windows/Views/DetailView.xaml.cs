@@ -282,6 +282,6 @@ public partial class DetailView : UserControl
     {
         string id = string.IsNullOrEmpty(photo.Id) ? "paper" : photo.Id;
         if (id.Length > 8) id = id.Substring(0, 8);
-        return $"PaperProto-{id}.jpg";
+        return $"岚屿-{id}.jpg";
     }
 }

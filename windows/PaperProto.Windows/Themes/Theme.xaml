@@ -12,17 +12,18 @@
     <conv:BoolToOpacityConverter x:Key="BoolToOpacity"/>
 
     <!-- ============ 颜色 ============ -->
-    <SolidColorBrush x:Key="BgBrush" Color="#FF000000"/>
-    <SolidColorBrush x:Key="SidebarBrush" Color="#FF0A0A0C"/>
-    <SolidColorBrush x:Key="CardBrush" Color="#0FFFFFFF"/>
+    <SolidColorBrush x:Key="BgBrush" Color="#0E0E0E"/>
+    <SolidColorBrush x:Key="BrandBrush" Color="#D6FF29"/>
+    <SolidColorBrush x:Key="SidebarBrush" Color="#151617"/>
+    <SolidColorBrush x:Key="CardBrush" Color="#1B1B1B"/>
     <SolidColorBrush x:Key="CardStrokeBrush" Color="#12FFFFFF"/>
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFFFF"/>
-    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#99FFFFFF"/>
-    <SolidColorBrush x:Key="TextTertiaryBrush" Color="#66FFFFFF"/>
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#C2FFFFFF"/>
+    <SolidColorBrush x:Key="TextTertiaryBrush" Color="#A8FFFFFF"/>
     <SolidColorBrush x:Key="DividerBrush" Color="#14FFFFFF"/>
-    <SolidColorBrush x:Key="HeartRedBrush" Color="#FFFF453A"/>
-    <SolidColorBrush x:Key="Badge4KBrush" Color="#FFFFA629"/>
-    <SolidColorBrush x:Key="Badge5KBrush" Color="#FF59C7FA"/>
+    <SolidColorBrush x:Key="HeartRedBrush" Color="#FF646B"/>
+    <SolidColorBrush x:Key="Badge4KBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Badge5KBrush" Color="#D6FF29"/>
 
     <!-- 主题色：运行时由 ThemeService 根据当前桌面壁纸的主色替换（这里是默认值） -->
     <SolidColorBrush x:Key="AccentBrush" Color="#FFFFFFFF"/>
@@ -47,9 +48,9 @@
 
     <Style x:Key="SectionLabel" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontSize" Value="15"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{StaticResource TextTertiaryBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource BrandBrush}"/>
         <Setter Property="Margin" Value="6,0,0,8"/>
     </Style>
 
@@ -80,7 +81,7 @@
         <Setter Property="Background" Value="{StaticResource CardBrush}"/>
         <Setter Property="BorderBrush" Value="{StaticResource CardStrokeBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="20"/>
+        <Setter Property="CornerRadius" Value="16"/>
         <Setter Property="Padding" Value="18,16"/>
     </Style>
 
@@ -95,7 +96,7 @@
     <Style x:Key="CircleIconButton" TargetType="Button">
         <Setter Property="Width" Value="36"/>
         <Setter Property="Height" Value="36"/>
-        <Setter Property="Background" Value="#1FFFFFFF"/>
+        <Setter Property="Background" Value="#99000000"/>
         <Setter Property="Foreground" Value="White"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Focusable" Value="False"/>
@@ -145,7 +146,7 @@
         </Setter>
     </Style>
 
-    <!-- 白色主按钮（高 40，胶囊） -->
+    <!-- 主题色主按钮（高 40，胶囊） -->
     <Style x:Key="PrimaryPill" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
@@ -178,7 +179,7 @@
         </Setter>
     </Style>
 
-    <!-- 白色主按钮（高 46，详情页大按钮） -->
+    <!-- 主题色主按钮（高 46，详情页大按钮） -->
     <Style x:Key="PrimaryPillLarge" TargetType="Button" BasedOn="{StaticResource PrimaryPill}">
         <Setter Property="Height" Value="46"/>
         <Setter Property="FontSize" Value="15"/>
@@ -263,7 +264,7 @@
         </Setter>
     </Style>
 
-    <!-- 小号白色按钮（高 30） -->
+    <!-- 小号主按钮（高 30） -->
     <Style x:Key="SmallPrimaryPill" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
@@ -322,7 +323,7 @@
         </Setter>
     </Style>
 
-    <!-- 卡片 hover 出现的「设为壁纸」按钮（高 30，白色胶囊） -->
+    <!-- 卡片 hover 出现的「设为壁纸」按钮（高 30，主题色胶囊） -->
     <Style x:Key="CardActionButton" TargetType="Button" BasedOn="{StaticResource SmallPrimaryPill}">
         <Setter Property="Padding" Value="11,0"/>
     </Style>

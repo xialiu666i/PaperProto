@@ -21,8 +21,10 @@ struct WallpaperDetailView: View {
     @State private var saveState: WallpaperSaveState = .idle
     @State private var saveError: String?
     @State private var showSavedToast = false
-    /// 是否已导入「pap.er 一键设壁纸」快捷指令（导入成功后置为 true）
-    @AppStorage("paper.shortcut.setImported") private var setShortcutImported = false
+    // 快捷指令按名称启动。已导入旧版的用户仍使用原名称，避免升级后需要重新配置墙纸。
+    @AppStorage("paper.shortcut.setImported") private var legacyShortcutImported = false
+    @AppStorage("paper.shortcut.lanyuSetImported") private var setShortcutImported = false
+    private let shortcutName = "岚屿 一键设壁纸"
 
     enum PreviewMode: String, CaseIterable, Identifiable {
         case original = "原图"
@@ -100,7 +102,7 @@ struct WallpaperDetailView: View {
                     },
                     onManualGuide: { activeSheet = .guide }
                 )
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             case .shareShortcut(let url):
                 ActivityView(items: [url], onComplete: { completed in
@@ -186,7 +188,7 @@ struct WallpaperDetailView: View {
                 actionRow
             }
             .padding(16)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .background(Lanyu.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .strokeBorder(.white.opacity(0.08), lineWidth: 1)
@@ -202,7 +204,7 @@ struct WallpaperDetailView: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(photo.titleText)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 if let creator = photo.creator, !creator.isEmpty, photo.titleText != creator {
@@ -243,7 +245,7 @@ struct WallpaperDetailView: View {
                         .padding(.vertical, 9)
                         .background {
                             if mode == item {
-                                Capsule().fill(Color.white)
+                                Capsule().fill(Lanyu.lime)
                             }
                         }
                 }
@@ -251,7 +253,7 @@ struct WallpaperDetailView: View {
             }
         }
         .padding(4)
-        .background(.black.opacity(0.3), in: Capsule())
+        .background(.black.opacity(0.58), in: Capsule())
         .overlay {
             Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 1)
         }
@@ -262,40 +264,28 @@ struct WallpaperDetailView: View {
             Button {
                 Task { await saveToPhotos() }
             } label: {
-                HStack(spacing: 7) {
+                Group {
                     if saveState == .saving {
                         ProgressView()
-                            .controlSize(.small)
-                            .tint(.black)
                     } else {
                         Image(systemName: saveButtonIcon)
                     }
-                    Text(saveButtonTitle)
-                        .font(.system(size: 15, weight: .semibold))
                 }
-                .foregroundStyle(.black)
-                .frame(maxWidth: .infinity)
-                .frame(height: 48)
-                .background(Color.white, in: Capsule())
+                .frame(width: 48, height: 48)
+                .background(.white.opacity(0.12), in: Circle())
             }
             .buttonStyle(.plain)
             .disabled(saveState == .saving)
+            .accessibilityLabel(saveButtonTitle)
 
-            Button {
-                handleSetWallpaperTap()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "wand.and.stars")
-                    Text("一键设为壁纸")
-                        .font(.system(size: 15, weight: .semibold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .frame(height: 48)
-                .background(.white.opacity(0.14), in: Capsule())
+            Button(action: handleSetWallpaperTap) {
+                Label("设为壁纸", systemImage: "iphone")
+                    .font(.headline)
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Lanyu.lime, in: Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("一键设为壁纸")
         }
     }
 
@@ -303,42 +293,51 @@ struct WallpaperDetailView: View {
 
     private func handleSetWallpaperTap() {
         Haptics.tap()
-        if setShortcutImported {
+        if setShortcutImported || legacyShortcutImported {
             runSetWallpaperShortcut()
         } else {
             activeSheet = .oneTap
         }
     }
 
-    /// 把内置的「pap.er 一键设壁纸」快捷指令复制到临时目录并弹出分享面板导入
+    /// 把内置的「岚屿 一键设壁纸」快捷指令复制到临时目录并弹出分享面板导入
     private func importSetWallpaperShortcut() {
-        guard let src = Bundle.main.url(forResource: "pap.er-set", withExtension: "shortcut") else {
+        guard let src = Bundle.main.url(forResource: "lanyu-set", withExtension: "shortcut") else {
+            print("[岚屿] 缺少一键设壁纸快捷指令")
             return
         }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("paper-shortcut", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let dst = dir.appendingPathComponent("pap.er 一键设壁纸.shortcut")
+        let dst = dir.appendingPathComponent("\(shortcutName).shortcut")
         try? FileManager.default.removeItem(at: dst)
         let url: URL
-        if (try? FileManager.default.copyItem(at: src, to: dst)) != nil {
+        do {
+            try FileManager.default.copyItem(at: src, to: dst)
             url = dst
-        } else {
+        } catch {
+            print("[岚屿] 快捷指令复制失败，改用内置文件：\(error)")
             url = src
         }
         activeSheet = .shareShortcut(url)
     }
 
-    /// 通过 shortcuts://run-shortcut 把当前这张壁纸的原图 URL 传给「pap.er 一键设壁纸」
+    /// 通过 shortcuts://run-shortcut 把当前这张壁纸的原图 URL 传给「岚屿 一键设壁纸」
     private func runSetWallpaperShortcut() {
         guard let url = photo.fullURL ?? photo.previewURL else { return }
         var components = URLComponents(string: "shortcuts://run-shortcut")
         components?.queryItems = [
-            URLQueryItem(name: "name", value: "pap.er 一键设壁纸"),
+            URLQueryItem(name: "name", value: setShortcutImported ? shortcutName : "pap.er 一键设壁纸"),
             URLQueryItem(name: "input", value: "text"),
             URLQueryItem(name: "text", value: url.absoluteString)
         ]
         if let runURL = components?.url {
-            UIApplication.shared.open(runURL)
+            print("[岚屿] 启动一键设壁纸，旧版指令=\(!setShortcutImported)")
+            UIApplication.shared.open(runURL) { opened in
+                if !opened {
+                    print("[岚屿] 系统未能打开快捷指令")
+                    activeSheet = .oneTap
+                }
+            }
         }
     }
 
@@ -399,7 +398,7 @@ struct WallpaperDetailView: View {
             let data = try await ImageLoader.shared.downloadData(for: url)
             let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension
             let file = FileManager.default.temporaryDirectory
-                .appendingPathComponent("paper-\(photo.id).\(ext)")
+                .appendingPathComponent("岚屿-\(photo.id).\(ext)")
             try data.write(to: file, options: .atomic)
             tempFile = file
             try await PHPhotoLibrary.shared().performChanges {

@@ -8,14 +8,14 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="28,22,28,10">
+        <StackPanel Grid.Row="0" Margin="26,10,26,20" Orientation="Horizontal">
             <TextBlock Text="已缓存图片" Style="{StaticResource PageTitle}"/>
-            <TextBlock x:Name="CountText" Text="0 张 · 最近缓存的排在最前" FontSize="12" Foreground="{StaticResource TextTertiaryBrush}" Margin="2,4,0,0"/>
+            <TextBlock x:Name="CountText" Text="0 张 · 最近缓存的排在最前" FontSize="12" Foreground="{StaticResource TextTertiaryBrush}" Margin="14,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
 
         <Grid Grid.Row="1">
             <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-                <ItemsControl x:Name="Items" Margin="20,4,16,28" Focusable="False">
+                <ItemsControl x:Name="Items" Margin="26,0,20,28" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <controls:MasonryPanel Spacing="14" MinColumnWidth="220" MaxColumns="6"/>
@@ -40,9 +40,9 @@
 
             <!-- 空态 -->
             <StackPanel x:Name="EmptyPanel" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="32,140,32,0" Visibility="Collapsed">
-                <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="40" Foreground="#59FFFFFF" HorizontalAlignment="Center"/>
+                <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="40" Foreground="{StaticResource BrandBrush}" HorizontalAlignment="Center"/>
                 <TextBlock Text="还没有缓存的图片" FontSize="16" FontWeight="SemiBold" Foreground="#D9FFFFFF" HorizontalAlignment="Center" Margin="0,16,0,0"/>
-                <TextBlock Text="打开壁纸详情页或点「设为壁纸」后，原图会缓存到本机并出现在这里；可预览、收藏、一键设为桌面壁纸"
+                <TextBlock Text="浏览或设为桌面的原图会自动保存在这里。"
                            FontSize="12" Foreground="#80FFFFFF" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360" Margin="0,8,0,0" LineHeight="19"/>
             </StackPanel>
         </Grid>

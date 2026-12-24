@@ -15,7 +15,7 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             HomeView()
-                .tabItem { Label("壁纸", systemImage: "photo.on.rectangle.angled") }
+                .tabItem { Label("发现", systemImage: "square.grid.2x2") }
                 .tag(0)
 
             FavoritesView()

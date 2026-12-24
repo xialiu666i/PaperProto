@@ -11,7 +11,7 @@ enum WallpaperIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .noWallpaper:
             return "没取到随机壁纸，请检查网络后重试"
         case .emptyFavorites:
-            return "还没有收藏的壁纸，先在 pap.er 里收藏几张吧"
+            return "还没有收藏的壁纸，先在 岚屿 里收藏几张吧"
         }
     }
 }
@@ -23,7 +23,7 @@ struct RandomWallpaperIntent: AppIntent {
     static var title: LocalizedStringResource { "随机壁纸" }
 
     static var description: IntentDescription {
-        IntentDescription("按 pap.er 设置页的「随机来源」和「仅竖屏」随机取一张壁纸，搭配系统的「设置壁纸」动作即可自动更换壁纸。")
+        IntentDescription("按 岚屿 设置页的「随机来源」和「仅竖屏」随机取一张壁纸，搭配系统的「设置壁纸」动作即可自动更换壁纸。")
     }
 
     static var openAppWhenRun: Bool { false }
@@ -55,7 +55,7 @@ struct RandomWallpaperIntent: AppIntent {
 
         let data = try await ImageLoader.shared.downloadData(for: url)
         let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension
-        let file = IntentFile(data: data, filename: "pap.er-\(photo.id).\(ext)", type: .jpeg)
+        let file = IntentFile(data: data, filename: "岚屿-\(photo.id).\(ext)", type: .jpeg)
         return .result(value: file, dialog: "已取到随机壁纸")
     }
 }

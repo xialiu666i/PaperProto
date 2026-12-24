@@ -8,13 +8,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>PaperProto</AssemblyName>
+    <AssemblyName>岚屿</AssemblyName>
     <RootNamespace>PaperProto.Windows</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Version>0.1.0</Version>
-    <Product>PaperProto</Product>
-    <AssemblyTitle>PaperProto</AssemblyTitle>
-    <Description>pap.er 风格的 Windows 桌面壁纸应用（个人学习原型）</Description>
+    <Product>岚屿</Product>
+    <AssemblyTitle>岚屿</AssemblyTitle>
+    <Description>岚屿桌面壁纸</Description>
     <Copyright>个人学习原型，非官方</Copyright>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);CA1416</NoWarn>

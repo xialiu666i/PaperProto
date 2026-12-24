@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:PaperProto.Windows.Views"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="PaperProto" Width="1200" Height="800" MinWidth="920" MinHeight="620"
-        Background="#FF000000" WindowStartupLocation="CenterScreen"
+        Title="岚屿" Width="1200" Height="800" MinWidth="920" MinHeight="620"
+        Background="{StaticResource BgBrush}" WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="CanResize"
         Icon="/Assets/app.ico" UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="{StaticResource UiFont}" Foreground="White"
@@ -20,7 +20,7 @@
         <Style x:Key="NavRadio" TargetType="RadioButton">
             <Setter Property="Foreground" Value="#B3FFFFFF"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-            <Setter Property="Height" Value="42"/>
+            <Setter Property="Height" Value="48"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
@@ -32,15 +32,15 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsMouseOver" Value="True"/>
                                     <Condition Property="IsChecked" Value="False"/>
                                 </MultiTrigger.Conditions>
-                                <Setter TargetName="Bd" Property="Background" Value="#0DFFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
                             </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -102,7 +102,7 @@
 
     <Grid x:Name="RootGrid">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="208"/>
+            <ColumnDefinition Width="192"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
@@ -114,16 +114,18 @@
         <Border Grid.Column="0" Grid.RowSpan="2" Background="{StaticResource SidebarBrush}" BorderBrush="#10FFFFFF" BorderThickness="0,0,1,0">
             <Grid>
                 <!-- 主题色氛围光：跟随当前桌面壁纸的主色 -->
-                <Rectangle Height="340" VerticalAlignment="Top" Fill="{DynamicResource AccentGlowBrush}" IsHitTestVisible="False"/>
+                <Rectangle Opacity="0.44" Height="300" VerticalAlignment="Top" Fill="{DynamicResource AccentGlowBrush}" IsHitTestVisible="False"/>
             </Grid>
         </Border>
 
         <!-- ============ 标题栏左侧：品牌（属于拖拽区域） ============ -->
-        <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Margin="18,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
-            <Border Width="24" Height="24" CornerRadius="6" Background="Black" BorderBrush="#26FFFFFF" BorderThickness="1">
-                <Image Source="/Assets/appicon.png" Width="19" Height="19"/>
+        <StackPanel Grid.RowSpan="2" Orientation="Horizontal" Margin="22,22,0,0" VerticalAlignment="Top" IsHitTestVisible="False">
+            <Border Width="42" Height="42" CornerRadius="12" RenderOptions.BitmapScalingMode="HighQuality">
+                <Border.Background>
+                    <ImageBrush ImageSource="/Assets/appicon.png"/>
+                </Border.Background>
             </Border>
-            <TextBlock Text="PaperProto" FontSize="13.5" FontWeight="SemiBold" Foreground="#E6FFFFFF" VerticalAlignment="Center" Margin="9,0,0,0"/>
+            <TextBlock Text="岚屿" FontSize="24" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,0,0"/>
         </StackPanel>
 
         <!-- ============ 标题栏右侧：自绘窗口按钮 ============ -->
@@ -140,33 +142,31 @@
         </StackPanel>
 
         <!-- ============ 侧栏导航（标题栏下方） ============ -->
-        <DockPanel Grid.Row="1" Grid.Column="0" Margin="14,10,14,16">
-            <TextBlock DockPanel.Dock="Bottom" Text="个人学习原型 · 非官方" FontSize="10.5" Foreground="#59FFFFFF" Margin="8,0,0,2"/>
+        <DockPanel Grid.Row="1" Grid.Column="0" Margin="14,54,14,16">
+            <RadioButton x:Name="NavSettings" DockPanel.Dock="Bottom" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="settings" Checked="OnNavChecked">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                    <TextBlock Text="设置" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </StackPanel>
+            </RadioButton>
 
             <StackPanel>
-                <TextBlock Text="桌面壁纸 · 0.1.0" FontSize="10.5" Foreground="{StaticResource TextTertiaryBrush}" Margin="12,0,0,10"/>
                 <RadioButton x:Name="NavFeed" Style="{StaticResource NavRadio}" GroupName="Nav" IsChecked="True" Tag="feed" Checked="OnNavChecked">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
-                        <TextBlock Text="壁纸" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Text="&#xECA5;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                        <TextBlock Text="发现" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </RadioButton>
                 <RadioButton x:Name="NavFavorites" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="favorites" Checked="OnNavChecked">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xEB51;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
-                        <TextBlock Text="收藏" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Text="我的收藏" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </RadioButton>
                 <RadioButton x:Name="NavCached" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="cached" Checked="OnNavChecked">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
-                        <TextBlock Text="已缓存" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </RadioButton>
-                <RadioButton x:Name="NavSettings" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="settings" Checked="OnNavChecked">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
-                        <TextBlock Text="设置" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Text="已缓存图片" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </RadioButton>
             </StackPanel>

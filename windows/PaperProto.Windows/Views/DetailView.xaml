@@ -55,48 +55,41 @@
             <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="14"/>
         </Button>
 
-        <!-- 底部信息与操作面板 -->
-        <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" MaxWidth="800" Margin="24,0,24,22"
-                CornerRadius="24" Background="#E61C1C1E" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="20,16">
-            <StackPanel>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                        <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="CreatorText" FontSize="12" Foreground="#99FFFFFF" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                        <Border x:Name="BadgeBorder" CornerRadius="6" Background="#61000000" Padding="6,3" Margin="0,0,6,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="BadgeText" FontSize="11" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI"/>
+        <!-- 信息与操作并排显示，给原图留出更多纵向空间。 -->
+        <Border VerticalAlignment="Bottom" MaxWidth="900" Margin="24,0,24,22"
+                CornerRadius="20" Background="#F21B1B1B" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="18,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <DockPanel Margin="0,5,0,0">
+                        <Border x:Name="BadgeBorder" CornerRadius="6" Background="#A8000000" Padding="6,3" Margin="0,0,8,0">
+                            <TextBlock x:Name="BadgeText" FontSize="11" FontWeight="Bold"/>
                         </Border>
-                        <Border x:Name="ResolutionBorder" CornerRadius="11" Background="#14FFFFFF" Padding="9,4" VerticalAlignment="Center">
-                            <TextBlock x:Name="ResolutionText" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="#B3FFFFFF"/>
+                        <Border x:Name="ResolutionBorder" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="ResolutionText" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
                         </Border>
-                    </StackPanel>
-                </Grid>
-
-                <Grid Margin="0,14,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <Button x:Name="SaveButton" Grid.Column="0" Style="{StaticResource PrimaryPillLarge}" Click="OnSaveClick">
+                        <TextBlock x:Name="CreatorText" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource TextTertiaryBrush}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="SaveButton" Style="{StaticResource SecondaryPillLarge}" Padding="18,0" Click="OnSaveClick">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="SaveIcon" Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
                             <TextBlock x:Name="SaveLabel" Text="保存到本地" Margin="8,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="SetButton" Grid.Column="1" Style="{StaticResource SecondaryPillLarge}" Margin="10,0,0,0" Padding="20,0" Click="OnSetWallpaperClick">
+                    <Button x:Name="SetButton" Style="{StaticResource PrimaryPillLarge}" Margin="10,0,0,0" Padding="20,0" Click="OnSetWallpaperClick">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
                             <TextBlock x:Name="SetLabel" Text="设为桌面壁纸" Margin="8,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                </Grid>
-            </StackPanel>
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>
