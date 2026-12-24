@@ -85,6 +85,9 @@ public partial class MainWindow : Window
             int dark = 1;
             DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
             DwmSetWindowAttribute(hwnd, 19, ref dark, sizeof(int)); // 旧版 Windows 10 的属性号
+            // Windows 11：窗口四角圆角（DWMWA_WINDOW_CORNER_PREFERENCE = 33，DWMWCP_ROUND = 2）；旧系统会忽略
+            int corner = 2;
+            DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(int));
             // 自绘标题栏（WindowStyle=None）：最大化时把窗口限制在显示器工作区内，避免内容被屏幕边缘裁掉
             HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
         }
