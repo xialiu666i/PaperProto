@@ -73,8 +73,14 @@ public partial class App : Application
 
         Services = new AppServices();
 
+        // 主题色跟随当前桌面壁纸（首屏前同步提取一次）
+        Services.Theme.Refresh();
+
         // 清理已不存在的缓存文件对应的记录（例如用户在资源管理器里手动删了 wallpapers 里的图片）
-        Services.CacheLibrary.PruneMissingFiles();
+        if (Services.CacheRootReady)
+        {
+            Services.CacheLibrary.PruneMissingFiles();
+        }
 
         // 开机自启项同步为当前 exe 路径（程序被移动过也能指向正确位置）
         if (Services.Settings.Value.AutoStart)

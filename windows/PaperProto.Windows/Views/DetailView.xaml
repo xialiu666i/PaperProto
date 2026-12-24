@@ -12,7 +12,8 @@
                HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,0"/>
 
         <!-- 加载指示 -->
-        <controls:Spinner x:Name="ImageSpinner" Width="30" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+        <controls:Spinner x:Name="ImageSpinner" Width="30" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                          Foreground="{DynamicResource AccentBrush}"/>
 
         <!-- 顶部渐变遮罩 -->
         <Border VerticalAlignment="Top" Height="96" IsHitTestVisible="False">

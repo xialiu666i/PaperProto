@@ -177,11 +177,35 @@
                                         <TextBlock Text="&#xE8B1;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
                                         <TextBlock Text="立即换一张" Margin="6,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                    <controls:Spinner x:Name="ChangeNowSpinner" Width="16" Height="16" Foreground="Black" Visibility="Collapsed"/>
+                                    <controls:Spinner x:Name="ChangeNowSpinner" Width="16" Height="16" Foreground="{DynamicResource AccentForegroundBrush}" Visibility="Collapsed"/>
                                 </Grid>
                             </Button>
                         </Grid>
                     </StackPanel>
+                </Border>
+
+                <!-- ============ 外观 ============ -->
+                <TextBlock Text="外观" Style="{StaticResource SectionLabel}" Margin="6,22,0,8"/>
+                <Border Style="{StaticResource SettingsCard}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="主题色跟随壁纸" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"
+                                       Text="从当前桌面壁纸提取主色，应用到开关、选中项和主要按钮；更换壁纸（App 内或系统里）后自动更新"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                            <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AccentBrush}"
+                                    BorderBrush="#33FFFFFF" BorderThickness="1" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="AccentHexText" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="#99FFFFFF"
+                                       VerticalAlignment="Center" Margin="8,0,10,0" Text="#FFFFFF"/>
+                            <Button Style="{StaticResource SmallSecondaryPill}" Content="重新提取" Click="OnReextractAccentClick"
+                                    ToolTip="重新从当前桌面壁纸提取主题色"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
 
                 <!-- ============ 壁纸库 ============ -->
@@ -228,6 +252,29 @@
                             <TextBlock x:Name="CacheSizeText" Grid.Column="1" Style="{StaticResource CardValue}" Text="…" Margin="8,0,10,0"/>
                             <Button x:Name="ClearCacheButton" Grid.Column="2" Style="{StaticResource SmallPrimaryPill}" Content="清除"
                                     VerticalAlignment="Center" Click="OnClearCacheClick" ToolTip="清除图片缓存（同时清空已缓存记录）"/>
+                        </Grid>
+
+                        <Border Style="{StaticResource RowDivider}"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="缓存位置" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"
+                                           Text="原图与缩略图缓存保存的文件夹；更改后会把已缓存的文件迁移过去"/>
+                                <TextBlock x:Name="CacheDirText" FontFamily="{StaticResource UiFont}" FontSize="11.5" Foreground="#8CFFFFFF"
+                                           Margin="0,4,0,0" TextTrimming="CharacterEllipsis" MaxWidth="480" HorizontalAlignment="Left"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="ResetCacheDirButton" Style="{StaticResource SmallSecondaryPill}" Content="恢复默认"
+                                        Margin="0,0,8,0" Click="OnResetCacheDirClick" Visibility="Collapsed"
+                                        ToolTip="改回默认的 %LOCALAPPDATA%\PaperProto"/>
+                                <Button x:Name="ChangeCacheDirButton" Style="{StaticResource SmallSecondaryPill}" Content="更改…"
+                                        Click="OnChangeCacheDirClick" ToolTip="选择新的缓存文件夹"/>
+                            </StackPanel>
                         </Grid>
 
                         <Border Style="{StaticResource RowDivider}"/>

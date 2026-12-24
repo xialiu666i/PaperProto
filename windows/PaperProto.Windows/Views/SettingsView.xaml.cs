@@ -43,6 +43,7 @@ public partial class SettingsView : UserControl
         _services.CacheLibrary.Changed += OnCacheLibraryChanged;
         _services.AutoWallpaper.Changed += OnAutoChanged;
         _services.AutoWallpaper.Failed += OnAutoFailed;
+        _services.Theme.Changed += OnThemeChanged;
 
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         _statusTimer.Tick += (_, _) => RefreshAutoStatus();
@@ -52,14 +53,18 @@ public partial class SettingsView : UserControl
         _loading = false;
         RefreshAutoStatus();
         RefreshLibraryStats();
+        RefreshThemeUi();
+        RefreshCacheDirUi();
     }
 
-    /// <summary>切换到设置页时刷新一遍（缓存大小 / 状态 / 数量）</summary>
+    /// <summary>切换到设置页时刷新一遍（缓存大小 / 状态 / 数量 / 主题色 / 缓存位置）</summary>
     public void RefreshAll()
     {
         LoadFromSettings();
         RefreshAutoStatus();
         RefreshLibraryStats();
+        RefreshThemeUi();
+        RefreshCacheDirUi();
         _ = RefreshCacheSizeAsync();
     }
 
@@ -276,7 +281,70 @@ public partial class SettingsView : UserControl
         }
     }
 
+    // MARK: - 外观（主题色跟随壁纸）
+
+    private void OnThemeChanged()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(OnThemeChanged));
+            return;
+        }
+        RefreshThemeUi();
+    }
+
+    private void RefreshThemeUi()
+    {
+        AccentHexText.Text = _services.Theme.AccentHex;
+    }
+
+    private async void OnReextractAccentClick(object sender, RoutedEventArgs e)
+    {
+        await _services.Theme.RefreshAsync(force: true);
+        RefreshThemeUi();
+        _host.ShowToast("已根据当前桌面壁纸更新主题色");
+    }
+
     // MARK: - 壁纸库
+
+    private void RefreshCacheDirUi()
+    {
+        string root = _services.CacheLocation.CurrentRoot;
+        CacheDirText.Text = root;
+        CacheDirText.ToolTip = root;
+        ResetCacheDirButton.Visibility = _services.CacheLocation.IsCustom ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnChangeCacheDirClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "选择缓存文件夹",
+            InitialDirectory = _services.CacheLocation.CurrentRoot,
+            Multiselect = false,
+        };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        ApplyCacheLocation(dialog.FolderName);
+    }
+
+    private void OnResetCacheDirClick(object sender, RoutedEventArgs e)
+    {
+        ApplyCacheLocation(null);
+    }
+
+    private void ApplyCacheLocation(string? folder)
+    {
+        bool ok = _services.CacheLocation.ChangeTo(folder, out string message);
+        if (!ok)
+        {
+            _host.ShowToast(message, true);
+            return;
+        }
+        RefreshCacheDirUi();
+        RefreshLibraryStats();
+        _ = RefreshCacheSizeAsync();
+        _host.ShowToast(message);
+    }
 
     private void RefreshLibraryStats()
     {

@@ -80,8 +80,8 @@
                     Style="{StaticResource CardActionButton}" Click="OnSetWallpaperClick"
                     IsEnabled="{Binding IsSettingWallpaper, Converter={StaticResource InverseBool}}">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="Black" VerticalAlignment="Center"/>
-                    <TextBlock FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="SemiBold" Foreground="Black"
+                    <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
+                    <TextBlock FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="SemiBold"
                                Margin="5,0,0,0" VerticalAlignment="Center">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">

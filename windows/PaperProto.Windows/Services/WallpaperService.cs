@@ -19,6 +19,9 @@ public sealed class WallpaperService
     private readonly SemaphoreSlim _ensureLock = new(1, 1);
     private readonly SemaphoreSlim _setLock = new(1, 1);
 
+    /// <summary>桌面壁纸应用成功后触发（用于刷新主题色）</summary>
+    public event Action? WallpaperApplied;
+
     public WallpaperService(SettingsService settings, CacheLibraryService cacheLibrary, ImageLoader images)
     {
         _settings = settings;
@@ -138,6 +141,38 @@ public sealed class WallpaperService
         {
             _setLock.Release();
         }
+        WallpaperApplied?.Invoke();
+    }
+
+    /// <summary>
+    /// 缓存位置变更后调用：如果当前桌面壁纸文件在旧缓存目录里，把注册表里的路径改到新目录并重新应用。
+    /// </summary>
+    public void RetargetCurrentWallpaper(string oldRoot, string newRoot)
+    {
+        try
+        {
+            string oldPrefix = oldRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string? current;
+            using (var key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"))
+            {
+                current = key?.GetValue("Wallpaper") as string;
+            }
+            if (string.IsNullOrEmpty(current)) return;
+            if (!current!.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase)) return;
+            string relative = current.Substring(oldPrefix.Length);
+            string newPath = Path.Combine(newRoot, relative);
+            if (!File.Exists(newPath)) return;
+
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", writable: true);
+                key?.SetValue("Wallpaper", newPath, RegistryValueKind.String);
+            }
+            catch { }
+            TryApplyWallpaper(newPath, _settings.Value.AutoChange.MultiMonitorSingle);
+            WallpaperApplied?.Invoke();
+        }
+        catch { }
     }
 
     private static bool TryApplyWallpaper(string path, bool multiMonitorSingle)

@@ -69,6 +69,13 @@ public partial class MainWindow : Window
 
     // MARK: - 窗口外观
 
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        // 窗口回到前台时检查桌面壁纸是否变了（例如用户在系统设置里换了壁纸），是的话重新提取主题色
+        _ = _services.Theme.RefreshAsync();
+    }
+
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);

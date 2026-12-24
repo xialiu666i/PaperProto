@@ -24,8 +24,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1FFFFFFF"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
@@ -49,6 +49,9 @@
 
         <!-- ============ 侧栏 ============ -->
         <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" BorderBrush="#10FFFFFF" BorderThickness="0,0,1,0">
+            <Grid>
+                <!-- 主题色氛围光：跟随当前桌面壁纸的主色 -->
+                <Rectangle Height="300" VerticalAlignment="Top" Fill="{DynamicResource AccentGlowBrush}" IsHitTestVisible="False"/>
             <DockPanel Margin="14,20,14,16">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,26">
                     <Border Width="34" Height="34" CornerRadius="9" Background="Black" BorderBrush="#26FFFFFF" BorderThickness="1">
@@ -89,6 +92,7 @@
                     </RadioButton>
                 </StackPanel>
             </DockPanel>
+            </Grid>
         </Border>
 
         <!-- ============ 内容区 ============ -->

@@ -30,6 +30,9 @@ public sealed class AppSettings
     /// <summary>自动换壁纸是否被托盘菜单暂停</summary>
     public bool AutoChangePaused { get; set; } = false;
 
+    /// <summary>缓存根目录（null / 空 = 默认 %LOCALAPPDATA%\PaperProto）；原图与缩略图存在它的 wallpapers / thumbs 子目录</summary>
+    public string? CacheDir { get; set; }
+
     public AppSettings Clone()
     {
         return new AppSettings
@@ -49,6 +52,7 @@ public sealed class AppSettings
             LastChangeAt = LastChangeAt,
             History = new List<string>(History),
             AutoChangePaused = AutoChangePaused,
+            CacheDir = CacheDir,
         };
     }
 }

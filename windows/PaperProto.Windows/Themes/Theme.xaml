@@ -24,6 +24,15 @@
     <SolidColorBrush x:Key="Badge4KBrush" Color="#FFFFA629"/>
     <SolidColorBrush x:Key="Badge5KBrush" Color="#FF59C7FA"/>
 
+    <!-- 主题色：运行时由 ThemeService 根据当前桌面壁纸的主色替换（这里是默认值） -->
+    <SolidColorBrush x:Key="AccentBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FF000000"/>
+    <SolidColorBrush x:Key="AccentSoftBrush" Color="#38FFFFFF"/>
+    <RadialGradientBrush x:Key="AccentGlowBrush" GradientOrigin="0.05,0" Center="0.05,0" RadiusX="0.95" RadiusY="0.9">
+        <GradientStop Color="#52FFFFFF" Offset="0"/>
+        <GradientStop Color="#00FFFFFF" Offset="1"/>
+    </RadialGradientBrush>
+
     <FontFamily x:Key="UiFont">Microsoft YaHei UI, Segoe UI, Arial</FontFamily>
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Microsoft YaHei UI</FontFamily>
@@ -138,8 +147,8 @@
 
     <!-- 白色主按钮（高 40，胶囊） -->
     <Style x:Key="PrimaryPill" TargetType="Button">
-        <Setter Property="Background" Value="White"/>
-        <Setter Property="Foreground" Value="Black"/>
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
@@ -256,8 +265,8 @@
 
     <!-- 小号白色按钮（高 30） -->
     <Style x:Key="SmallPrimaryPill" TargetType="Button">
-        <Setter Property="Background" Value="White"/>
-        <Setter Property="Foreground" Value="Black"/>
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
         <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
@@ -334,8 +343,8 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Track" Property="Background" Value="White"/>
-                            <Setter TargetName="Knob" Property="Background" Value="Black"/>
+                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                            <Setter TargetName="Knob" Property="Background" Value="{DynamicResource AccentForegroundBrush}"/>
                             <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
                             <Setter TargetName="Knob" Property="Margin" Value="0,0,4,0"/>
                         </Trigger>
@@ -368,8 +377,8 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="White"/>
-                            <Setter Property="Foreground" Value="Black"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
