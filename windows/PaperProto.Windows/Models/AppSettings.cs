@@ -33,6 +33,9 @@ public sealed class AppSettings
     /// <summary>缓存根目录（null / 空 = 默认 %LOCALAPPDATA%\PaperProto）；原图与缩略图存在它的 wallpapers / thumbs 子目录</summary>
     public string? CacheDir { get; set; }
 
+    /// <summary>是否把根据壁纸提取的主题色同步到 Windows 系统主题色（默认开启）</summary>
+    public bool SyncSystemAccent { get; set; } = true;
+
     public AppSettings Clone()
     {
         return new AppSettings
@@ -53,6 +56,7 @@ public sealed class AppSettings
             History = new List<string>(History),
             AutoChangePaused = AutoChangePaused,
             CacheDir = CacheDir,
+            SyncSystemAccent = SyncSystemAccent,
         };
     }
 }

@@ -29,7 +29,7 @@ public sealed class AppServices
         Api = new PaperApi(AppPaths.ListsCacheFile);
         Images = new ImageLoader();
         Wallpaper = new WallpaperService(Settings, CacheLibrary, Images);
-        Theme = new ThemeService();
+        Theme = new ThemeService(Settings);
         // 设置壁纸（卡片 / 详情 / 自动换壁纸 / 托盘）成功后自动重新提取主题色
         Wallpaper.WallpaperApplied += () => _ = Theme.RefreshAsync();
         CacheLocation = new CacheLocationService(Settings, Wallpaper);

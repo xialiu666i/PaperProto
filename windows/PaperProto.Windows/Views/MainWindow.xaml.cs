@@ -85,12 +85,111 @@ public partial class MainWindow : Window
             int dark = 1;
             DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
             DwmSetWindowAttribute(hwnd, 19, ref dark, sizeof(int)); // 旧版 Windows 10 的属性号
+            // 自绘标题栏（WindowStyle=None）：最大化时把窗口限制在显示器工作区内，避免内容被屏幕边缘裁掉
+            HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
         }
         catch { }
     }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    // MARK: - 自绘标题栏（最小化 / 最大化 / 关闭）
+
+    private void OnMinimizeClick(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void OnMaximizeClick(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void OnCloseClick(object sender, RoutedEventArgs e)
+    {
+        // 走 Closing：默认最小化到托盘（托盘菜单「退出」才是真正退出）
+        Close();
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        if (MaxGlyph != null) MaxGlyph.Text = maximized ? "\uE923" : "\uE922";
+        if (MaxButton != null) MaxButton.ToolTip = maximized ? "还原" : "最大化";
+    }
+
+    // MARK: - 最大化边界（WM_GETMINMAXINFO）
+
+    private const int WM_GETMINMAXINFO = 0x0024;
+    private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT ptReserved;
+        public POINT ptMaxSize;
+        public POINT ptMaxPosition;
+        public POINT ptMinTrackSize;
+        public POINT ptMaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public int dwFlags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_GETMINMAXINFO)
+        {
+            try
+            {
+                var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+                IntPtr monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                if (monitor != IntPtr.Zero)
+                {
+                    var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                    if (GetMonitorInfo(monitor, ref info))
+                    {
+                        mmi.ptMaxPosition.X = info.rcWork.Left - info.rcMonitor.Left;
+                        mmi.ptMaxPosition.Y = info.rcWork.Top - info.rcMonitor.Top;
+                        mmi.ptMaxSize.X = info.rcWork.Right - info.rcWork.Left;
+                        mmi.ptMaxSize.Y = info.rcWork.Bottom - info.rcWork.Top;
+                        Marshal.StructureToPtr(mmi, lParam, true);
+                    }
+                }
+            }
+            catch { }
+        }
+        return IntPtr.Zero;
+    }
 
     private void RestoreWindowBounds()
     {

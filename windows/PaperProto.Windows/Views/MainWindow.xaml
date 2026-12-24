@@ -2,11 +2,19 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:PaperProto.Windows.Views"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="PaperProto" Width="1200" Height="800" MinWidth="920" MinHeight="620"
         Background="#FF000000" WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="CanResize"
         Icon="/Assets/app.ico" UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="{StaticResource UiFont}" Foreground="White"
-        Closing="OnWindowClosing" PreviewKeyDown="OnPreviewKeyDown">
+        Closing="OnWindowClosing" PreviewKeyDown="OnPreviewKeyDown"
+        StateChanged="OnWindowStateChanged">
+    <!-- 自绘标题栏：与侧栏 / 内容区融为一体（顶部 40px 可拖拽、双击最大化、贴边分屏） -->
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
     <Window.Resources>
         <!-- 侧栏导航项 -->
         <Style x:Key="NavRadio" TargetType="RadioButton">
@@ -39,64 +47,133 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- 自绘窗口按钮：最小化 / 最大化 -->
+        <Style x:Key="CaptionButton" TargetType="Button">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#D9FFFFFF"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1AFFFFFF"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2EFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 自绘关闭按钮：hover 红色 -->
+        <Style x:Key="CaptionCloseButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#C42B1C"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#E81123"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid x:Name="RootGrid">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="208"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
 
-        <!-- ============ 侧栏 ============ -->
-        <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" BorderBrush="#10FFFFFF" BorderThickness="0,0,1,0">
+        <!-- ============ 侧栏底色 + 主题色氛围光（贯穿标题栏到窗口顶部） ============ -->
+        <Border Grid.Column="0" Grid.RowSpan="2" Background="{StaticResource SidebarBrush}" BorderBrush="#10FFFFFF" BorderThickness="0,0,1,0">
             <Grid>
                 <!-- 主题色氛围光：跟随当前桌面壁纸的主色 -->
-                <Rectangle Height="300" VerticalAlignment="Top" Fill="{DynamicResource AccentGlowBrush}" IsHitTestVisible="False"/>
-            <DockPanel Margin="14,20,14,16">
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,26">
-                    <Border Width="34" Height="34" CornerRadius="9" Background="Black" BorderBrush="#26FFFFFF" BorderThickness="1">
-                        <Image Source="/Assets/appicon.png" Width="28" Height="28"/>
-                    </Border>
-                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="PaperProto" FontSize="15" FontWeight="Bold" Foreground="White"/>
-                        <TextBlock Text="桌面壁纸 · 0.1.0" FontSize="10.5" Foreground="{StaticResource TextTertiaryBrush}" Margin="0,2,0,0"/>
-                    </StackPanel>
-                </StackPanel>
-
-                <TextBlock DockPanel.Dock="Bottom" Text="个人学习原型 · 非官方" FontSize="10.5" Foreground="#59FFFFFF" Margin="8,0,0,2"/>
-
-                <StackPanel>
-                    <RadioButton x:Name="NavFeed" Style="{StaticResource NavRadio}" GroupName="Nav" IsChecked="True" Tag="feed" Checked="OnNavChecked">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
-                            <TextBlock Text="壁纸" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </RadioButton>
-                    <RadioButton x:Name="NavFavorites" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="favorites" Checked="OnNavChecked">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xEB51;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
-                            <TextBlock Text="收藏" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </RadioButton>
-                    <RadioButton x:Name="NavCached" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="cached" Checked="OnNavChecked">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
-                            <TextBlock Text="已缓存" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </RadioButton>
-                    <RadioButton x:Name="NavSettings" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="settings" Checked="OnNavChecked">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
-                            <TextBlock Text="设置" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </RadioButton>
-                </StackPanel>
-            </DockPanel>
+                <Rectangle Height="340" VerticalAlignment="Top" Fill="{DynamicResource AccentGlowBrush}" IsHitTestVisible="False"/>
             </Grid>
         </Border>
 
+        <!-- ============ 标题栏左侧：品牌（属于拖拽区域） ============ -->
+        <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Margin="18,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+            <Border Width="24" Height="24" CornerRadius="6" Background="Black" BorderBrush="#26FFFFFF" BorderThickness="1">
+                <Image Source="/Assets/appicon.png" Width="19" Height="19"/>
+            </Border>
+            <TextBlock Text="PaperProto" FontSize="13.5" FontWeight="SemiBold" Foreground="#E6FFFFFF" VerticalAlignment="Center" Margin="9,0,0,0"/>
+        </StackPanel>
+
+        <!-- ============ 标题栏右侧：自绘窗口按钮 ============ -->
+        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <Button x:Name="MinButton" Style="{StaticResource CaptionButton}" Click="OnMinimizeClick" ToolTip="最小化">
+                <TextBlock Text="&#xE921;" FontFamily="{StaticResource IconFont}" FontSize="10"/>
+            </Button>
+            <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Click="OnMaximizeClick" ToolTip="最大化 / 还原">
+                <TextBlock x:Name="MaxGlyph" Text="&#xE922;" FontFamily="{StaticResource IconFont}" FontSize="10"/>
+            </Button>
+            <Button x:Name="CloseButton" Style="{StaticResource CaptionCloseButton}" Click="OnCloseClick" ToolTip="关闭（最小化到托盘）">
+                <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" FontSize="10"/>
+            </Button>
+        </StackPanel>
+
+        <!-- ============ 侧栏导航（标题栏下方） ============ -->
+        <DockPanel Grid.Row="1" Grid.Column="0" Margin="14,10,14,16">
+            <TextBlock DockPanel.Dock="Bottom" Text="个人学习原型 · 非官方" FontSize="10.5" Foreground="#59FFFFFF" Margin="8,0,0,2"/>
+
+            <StackPanel>
+                <TextBlock Text="桌面壁纸 · 0.1.0" FontSize="10.5" Foreground="{StaticResource TextTertiaryBrush}" Margin="12,0,0,10"/>
+                <RadioButton x:Name="NavFeed" Style="{StaticResource NavRadio}" GroupName="Nav" IsChecked="True" Tag="feed" Checked="OnNavChecked">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                        <TextBlock Text="壁纸" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="NavFavorites" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="favorites" Checked="OnNavChecked">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xEB51;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                        <TextBlock Text="收藏" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="NavCached" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="cached" Checked="OnNavChecked">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                        <TextBlock Text="已缓存" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="NavSettings" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="settings" Checked="OnNavChecked">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                        <TextBlock Text="设置" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </RadioButton>
+            </StackPanel>
+        </DockPanel>
+
         <!-- ============ 内容区 ============ -->
-        <Grid Grid.Column="1">
+        <Grid Grid.Row="1" Grid.Column="1">
             <ContentControl x:Name="ContentHost" Focusable="False"/>
 
             <!-- 详情覆盖层 -->

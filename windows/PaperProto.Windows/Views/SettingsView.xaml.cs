@@ -98,6 +98,7 @@ public partial class SettingsView : UserControl
 
             MultiMonitorToggle.IsChecked = s.AutoChange.MultiMonitorSingle;
             AutoStartToggle.IsChecked = s.AutoStart;
+            SyncAccentToggle.IsChecked = s.SyncSystemAccent;
         }
         finally
         {
@@ -296,6 +297,23 @@ public partial class SettingsView : UserControl
     private void RefreshThemeUi()
     {
         AccentHexText.Text = _services.Theme.AccentHex;
+    }
+
+    private void OnSyncAccentClick(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        bool on = SyncAccentToggle.IsChecked == true;
+        _services.Settings.Update(s => s.SyncSystemAccent = on);
+        if (on)
+        {
+            _services.Theme.ApplySystemAccent();
+            _host.ShowToast("已开启同步 Windows 主题色");
+        }
+        else
+        {
+            _services.Theme.RestoreSystemAccent();
+            _host.ShowToast("已关闭同步，已恢复原系统主题色");
+        }
     }
 
     private async void OnReextractAccentClick(object sender, RoutedEventArgs e)

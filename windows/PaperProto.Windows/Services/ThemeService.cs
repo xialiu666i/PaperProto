@@ -17,6 +17,13 @@ public sealed class ThemeService
 {
     public static readonly Color DefaultAccent = Colors.White;
 
+    private readonly SettingsService _settings;
+
+    public ThemeService(SettingsService settings)
+    {
+        _settings = settings;
+    }
+
     private string? _lastWallpaperPath;
     private DateTime _lastWriteTime = DateTime.MinValue;
     private int _version;
@@ -140,8 +147,23 @@ public sealed class ThemeService
             glow.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, accent.R, accent.G, accent.B), 1));
             resources["AccentGlowBrush"] = Freeze(glow);
         }
+
+        // 同步 Windows 系统主题色（设置 → 外观 可关闭；关闭后恢复更改前的系统主题色）
+        // 注册表写入 + 广播设置变更可能耗时，放到后台线程，避免卡住界面
+        if (_settings.Value.SyncSystemAccent)
+        {
+            var color = accent;
+            _ = Task.Run(() => SystemAccentService.Apply(color, AppPaths.SystemAccentBackupFile));
+        }
+
         Changed?.Invoke();
     }
+
+    /// <summary>立即把当前主题色同步到 Windows 系统主题色</summary>
+    public bool ApplySystemAccent() => SystemAccentService.Apply(Accent, AppPaths.SystemAccentBackupFile);
+
+    /// <summary>恢复同步前的 Windows 系统主题色</summary>
+    public bool RestoreSystemAccent() => SystemAccentService.Restore(AppPaths.SystemAccentBackupFile);
 
     private static T Freeze<T>(T freezable) where T : Freezable
     {

@@ -187,25 +187,43 @@
                 <!-- ============ 外观 ============ -->
                 <TextBlock Text="外观" Style="{StaticResource SectionLabel}" Margin="6,22,0,8"/>
                 <Border Style="{StaticResource SettingsCard}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="主题色跟随壁纸" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"
-                                       Text="从当前桌面壁纸提取主色，应用到开关、选中项和主要按钮；更换壁纸（App 内或系统里）后自动更新"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                            <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AccentBrush}"
-                                    BorderBrush="#33FFFFFF" BorderThickness="1" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="AccentHexText" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="#99FFFFFF"
-                                       VerticalAlignment="Center" Margin="8,0,10,0" Text="#FFFFFF"/>
-                            <Button Style="{StaticResource SmallSecondaryPill}" Content="重新提取" Click="OnReextractAccentClick"
-                                    ToolTip="重新从当前桌面壁纸提取主题色"/>
-                        </StackPanel>
-                    </Grid>
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="主题色跟随壁纸" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"
+                                           Text="从当前桌面壁纸提取主色，应用到开关、选中项、主按钮和标题栏氛围光；更换壁纸（App 内或系统里）后自动更新"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AccentBrush}"
+                                        BorderBrush="#33FFFFFF" BorderThickness="1" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="AccentHexText" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="#99FFFFFF"
+                                           VerticalAlignment="Center" Margin="8,0,10,0" Text="#FFFFFF"/>
+                                <Button Style="{StaticResource SmallSecondaryPill}" Content="重新提取" Click="OnReextractAccentClick"
+                                        ToolTip="重新从当前桌面壁纸提取主题色"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource RowDivider}"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="同步 Windows 主题色" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"
+                                           Text="把根据壁纸提取的主题色写入 Windows 系统主题色（任务栏 / 开始菜单 / 窗口高亮等）；关闭时恢复更改前的系统主题色"/>
+                            </StackPanel>
+                            <ToggleButton x:Name="SyncAccentToggle" Grid.Column="1" Style="{StaticResource PaperToggle}"
+                                          VerticalAlignment="Center" Margin="16,0,0,0" Click="OnSyncAccentClick"/>
+                        </Grid>
+                    </StackPanel>
                 </Border>
 
                 <!-- ============ 壁纸库 ============ -->
