@@ -6,11 +6,11 @@
 
 ## 下载与运行
 
-| 平台 | v0.5.1 安装包 | 安装方式 |
+| 平台 | v0.5.2 安装包 | 安装方式 |
 |---|---|---|
-| Android 10 及以上 | [已签名 APK](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.1/Lanyu-Android-0.5.1.apk) | 在手机上打开 APK，按系统提示安装。 |
-| iOS 26 及以上 | [未签名 IPA](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.1/Lanyu-iOS-0.5.1-unsigned.ipa) | 用 AltStore、SideStore 或 Sideloadly 等工具以自己的 Apple ID 重签安装。 |
-| Windows x64 | [单文件 EXE](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.1/Lanyu-Windows-0.5.1-x64.exe) | 下载后直接运行。 |
+| Android 10 及以上 | [已签名 APK](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.2/Lanyu-Android-0.5.2.apk) | 在手机上打开 APK，按系统提示安装。 |
+| iOS 26 及以上 | [未签名 IPA](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.2/Lanyu-iOS-0.5.2-unsigned.ipa) | 用 AltStore、SideStore 或 Sideloadly 等工具以自己的 Apple ID 重签安装。 |
+| Windows x64 | [单文件 EXE](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.2/Lanyu-Windows-0.5.2-x64.exe) | 下载后直接运行。 |
 
 [最新正式版](https://github.com/xialiu666i/PaperProto/releases/latest) · [Android 构建说明](android/README.md) · [iOS 构建说明](#ios-构建与安装真机) · [Windows 构建说明](windows/README.md)
 
