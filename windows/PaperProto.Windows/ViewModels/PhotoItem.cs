@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -60,22 +61,35 @@ public sealed class PhotoItem : INotifyPropertyChanged
         }
     }
 
-    private int _thumbLoading;
+    private CancellationTokenSource? _thumbRequest;
+    private int _requestedWidth;
 
-    /// <summary>加载网格缩略图（内存 / 磁盘缓存命中时几乎立即返回）</summary>
-    public async Task LoadThumbAsync()
+    public async Task LoadThumbAsync(int width, int height)
     {
-        if (_thumb != null) return;
-        if (Interlocked.Exchange(ref _thumbLoading, 1) == 1) return;
+        // 拖动窗口时只在清晰度明显不足时升级，避免每移动一个像素就重解码。
+        if ((_thumbRequest != null || Thumb != null) && width <= _requestedWidth * 1.25) return;
+        _thumbRequest?.Cancel();
+        using var request = new CancellationTokenSource();
+        _thumbRequest = request;
+        _requestedWidth = width;
         try
         {
-            var bitmap = await App.Services.Images.GetThumbAsync(Photo);
-            if (bitmap != null) Thumb = bitmap;
+            var bitmap = await App.Services.Images.GetThumbAsync(Photo, width, height, request.Token);
+            if (!request.IsCancellationRequested && bitmap != null) Thumb = bitmap;
         }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         finally
         {
-            Interlocked.Exchange(ref _thumbLoading, 0);
+            if (_thumbRequest == request) _thumbRequest = null;
         }
+    }
+
+    public void ReleaseThumb()
+    {
+        // 滚出视口、切页或隐藏到托盘后，迟到的下载结果也不能把位图挂回列表。
+        _thumbRequest?.Cancel();
+        _thumbRequest = null;
+        Thumb = null;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

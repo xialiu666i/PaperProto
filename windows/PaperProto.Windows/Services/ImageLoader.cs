@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Threading;
@@ -10,14 +10,14 @@ using PaperProto.Windows.Models;
 namespace PaperProto.Windows.Services;
 
 /// <summary>
-/// 轻量图片加载器：内存缓存 + 磁盘缓存（%LOCALAPPDATA%\PaperProto\thumbs\）。
+/// 位图只由可见卡片持有，压缩文件使用磁盘缓存（%LOCALAPPDATA%\PaperProto\thumbs\）。
 /// 网格缩略图（thumb）与详情预览图（small）会写入磁盘缓存；原图由 WallpaperService 写入 wallpapers\。
 /// </summary>
 public sealed class ImageLoader
 {
     private readonly HttpClient _http;
-    private readonly ConcurrentDictionary<string, BitmapSource> _memory = new();
-    private readonly ConcurrentDictionary<string, Task<BitmapSource?>> _inflight = new();
+    // 同一路径总在同一队列，避免卡片与详情同时写入缓存。快速滚动时最多四张并行解码。
+    private readonly SemaphoreSlim[] _queues = { new(1), new(1), new(1), new(1) };
 
     public ImageLoader()
     {
@@ -28,95 +28,57 @@ public sealed class ImageLoader
 
     // MARK: - 图片加载
 
-    /// <summary>网格缩略图（约 5–40 KB）</summary>
-    public Task<BitmapSource?> GetThumbAsync(PaperPhoto photo, CancellationToken ct = default)
+    public Task<BitmapSource?> GetThumbAsync(PaperPhoto photo, int width, int height, CancellationToken ct) =>
+        LoadAsync(AppPaths.ThumbPath(photo.Id), photo.ThumbUrl, width, height, true, ct);
+
+    public Task<BitmapSource?> GetSmallAsync(PaperPhoto photo, CancellationToken ct)
     {
-        return LoadAsync("thumb:" + photo.Id, AppPaths.ThumbPath(photo.Id), photo.ThumbUrl, 720, ct);
+        string path = photo.PreviewUrl == photo.ThumbUrl ? AppPaths.ThumbPath(photo.Id) : AppPaths.SmallPath(photo.Id);
+        return LoadAsync(path, photo.PreviewUrl, 1400, 1000, false, ct);
     }
 
-    /// <summary>详情预览图（small，先显示，随后由原图替换）</summary>
-    public Task<BitmapSource?> GetSmallAsync(PaperPhoto photo, CancellationToken ct = default)
+    private async Task<BitmapSource?> LoadAsync(string path, string? url, int width, int height, bool fill, CancellationToken ct)
     {
-        // 新图库的预览与缩略图共用同一文件，复用已解码的卡片图片。
-        if (photo.PreviewUrl == photo.ThumbUrl) return GetThumbAsync(photo, ct);
-        return LoadAsync("small:" + photo.Id, AppPaths.SmallPath(photo.Id), photo.PreviewUrl, 1400, ct);
-    }
-
-    private Task<BitmapSource?> LoadAsync(string key, string filePath, string? url, int decodeWidth, CancellationToken ct)
-    {
-        if (_memory.TryGetValue(key, out var cached)) return Task.FromResult<BitmapSource?>(cached);
-        // 同一个 key 的并发请求合并成一次下载/解码
-        return _inflight.GetOrAdd(key, _ => LoadCoreAsync(key, filePath, url, decodeWidth));
-    }
-
-    private async Task<BitmapSource?> LoadCoreAsync(string key, string filePath, string? url, int decodeWidth)
-    {
+        var queue = _queues[(uint)path.GetHashCode() % _queues.Length];
+        await queue.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            // 1. 磁盘缓存
-            if (File.Exists(filePath))
+            if (File.Exists(path))
             {
-                try
-                {
-                    byte[] cachedBytes = await File.ReadAllBytesAsync(filePath).ConfigureAwait(false);
-                    var cachedBitmap = Decode(cachedBytes, decodeWidth);
-                    if (cachedBitmap != null)
-                    {
-                        PutMemory(key, cachedBitmap);
-                        return cachedBitmap;
-                    }
-                }
-                catch { /* 缓存损坏，删除后重新下载 */ }
-                try { File.Delete(filePath); } catch { }
+                var cached = await DecodeFileAsync(path, width, height, ct, fill).ConfigureAwait(false);
+                if (cached != null) return cached;
+                ct.ThrowIfCancellationRequested();
+                Trace.WriteLine("[岚屿] 缩略图缓存解码失败，重新下载");
             }
-
             if (string.IsNullOrWhiteSpace(url)) return null;
-
-            // 2. 下载
-            byte[] data;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string tmp = path + ".part";
             try
             {
-                data = await DownloadBytesAsync(url!, CancellationToken.None, timeoutSeconds: 45).ConfigureAwait(false);
+                await DownloadFileAsync(url, tmp, ct, 45).ConfigureAwait(false);
+                var image = await DecodeFileAsync(tmp, width, height, ct, fill).ConfigureAwait(false);
+                if (image != null) File.Move(tmp, path, overwrite: true);
+                return image;
             }
-            catch
+            finally
             {
-                return null;
+                File.Delete(tmp);
             }
-            if (data.Length == 0) return null;
-
-            var bitmap = Decode(data, decodeWidth);
-            if (bitmap == null) return null;
-            PutMemory(key, bitmap);
-
-            // 3. 写磁盘缓存（失败不影响显示）
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
-                string tmp = filePath + ".part";
-                await File.WriteAllBytesAsync(tmp, data).ConfigureAwait(false);
-                File.Move(tmp, filePath, overwrite: true);
-            }
-            catch { }
-            return bitmap;
         }
-        catch
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
         {
+            Trace.WriteLine($"[岚屿] 预览加载失败：{ex.Message}");
             return null;
         }
         finally
         {
-            _inflight.TryRemove(key, out _);
+            queue.Release();
         }
     }
 
-    private void PutMemory(string key, BitmapSource bitmap)
-    {
-        if (_memory.Count > 700) _memory.Clear();
-        _memory[key] = bitmap;
-    }
-
-    /// <summary>下载原始字节（不降采样）</summary>
-    public async Task<byte[]> DownloadBytesAsync(string url, CancellationToken ct = default, int timeoutSeconds = 90)
+    /// <summary>压缩图流式落盘，避免原图及副本同时占用托管大对象堆。</summary>
+    public async Task DownloadFileAsync(string url, string path, CancellationToken ct, int timeoutSeconds)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
@@ -126,7 +88,9 @@ public sealed class ImageLoader
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 throw new WallpaperException($"图片下载失败（HTTP {(int)response.StatusCode}）");
-            return await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
+            await using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
+            await response.Content.CopyToAsync(file, timeout.Token).ConfigureAwait(false);
+            if (file.Length == 0) throw new WallpaperException("图片下载失败：内容为空");
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -140,44 +104,36 @@ public sealed class ImageLoader
 
     // MARK: - 解码
 
-    /// <summary>把图片字节解码成冻结的 BitmapSource（可在后台线程调用）；decodeWidth 为降采样后的宽度</summary>
-    public static BitmapSource? Decode(byte[] data, int decodeWidth)
+    public static Task<BitmapSource?> DecodeFileAsync(string path, int width, int height, CancellationToken ct, bool fill = false)
     {
-        if (data == null || data.Length == 0) return null;
+        return Task.Run(() => DecodeFile(path, width, height, fill), ct);
+    }
+
+    public static BitmapSource? DecodeFile(string path, int width, int height, bool fill = false)
+    {
         try
         {
-            using var stream = new MemoryStream(data);
+            // 不向 WIC 暴露文件句柄，避免位图存活期间内存映射阻止清理、覆盖或迁移缓存。
+            using var stream = new BufferedStream(File.OpenRead(path));
+            // 按文件实际尺寸缩放，CDN 缩略图的比例可能与原图不同。
+            var frame = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            int decodeWidth = GalleryCore.DecodeWidth(frame.PixelWidth, frame.PixelHeight, width, height, fill);
+            if (decodeWidth <= 0) return null;
+            stream.Position = 0;
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            if (decodeWidth > 0) bitmap.DecodePixelWidth = decodeWidth;
+            bitmap.DecodePixelWidth = decodeWidth;
             bitmap.StreamSource = stream;
             bitmap.EndInit();
             bitmap.Freeze();
             return bitmap;
         }
-        catch
+        catch (Exception ex)
         {
+            Trace.WriteLine($"[岚屿] 图片解码失败：{ex.Message}");
             return null;
         }
-    }
-
-    /// <summary>读取并解码本地图片文件</summary>
-    public static Task<BitmapSource?> DecodeFileAsync(string path, int decodeWidth)
-    {
-        return Task.Run<BitmapSource?>(() =>
-        {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                byte[] bytes = File.ReadAllBytes(path);
-                return Decode(bytes, decodeWidth);
-            }
-            catch
-            {
-                return null;
-            }
-        });
     }
 
     // MARK: - 缓存管理
@@ -201,10 +157,9 @@ public sealed class ImageLoader
         return total;
     }
 
-    /// <summary>清空内存与磁盘图片缓存（不影响收藏）</summary>
+    /// <summary>清空磁盘图片缓存（不影响收藏）</summary>
     public void ClearCaches()
     {
-        _memory.Clear();
         foreach (string dir in new[] { AppPaths.WallpapersDir, AppPaths.ThumbsDir })
         {
             try

@@ -2,7 +2,7 @@
 
 <img src="windows/PaperProto.Windows/Assets/appicon.png" alt="岚屿图标" width="80">
 
-岚屿是一款用于浏览、收藏和更换壁纸的个人应用。iOS 版采用 SwiftUI，Windows 版采用 WPF 和 .NET 8。两端都支持多源混搭、独立轮换和跟随系统外观。
+岚屿是一款用于浏览、收藏和更换壁纸的个人应用。iOS 版采用 SwiftUI，Windows 版采用 WPF、.NET 8 和 Rust。两端都支持多源混搭、独立轮换和跟随系统外观。
 
 ## 图库和筛选
 
@@ -93,7 +93,7 @@ App 设置页的「自动换壁纸」卡片里有 4 步引导；`.shortcut` 文�
 
 ```
 PaperProto/
-├── windows/                        # Windows 版（C# + WPF，.NET 8）
+├── windows/                        # Windows 版（WPF、.NET 8、Rust）
 │   ├── PaperProto.Windows/         # 源码：Models / Services / ViewModels / Controls / Views / Themes
 │   ├── Screenshots/                # Windows 版界面截图
 │   ├── publish.ps1                 # 发布单文件 exe（windows\dist\win-x64\岚屿.exe）
@@ -164,7 +164,7 @@ xcrun devicectl device process launch --device <你的设备UDID> com.xialiu.Pap
 
 ## Windows 版
 
-Windows 桌面版用 C# + WPF（.NET 8）实现，功能对齐 iOS 版并利用 Windows 原生能力：
+Windows 桌面版使用 WPF 和 .NET 8，Rust 负责瀑布流布局、可见范围、图片缩放尺寸和壁纸主色计算。
 
 - **带鱼屏**可在「发现 → 超宽屏」浏览 21:9 和 32:9 壁纸。选择「设置 → 自动换壁纸 → 轮换比例 → 超宽屏」后，定时轮换和「立即换一张」会按超宽主屏的比例选图。收藏和在线图库使用相同的匹配规则。没有合适图片时保留当前桌面。
 - **发现页**显示自适应多列瀑布流，顶部可选「全部 / 横屏 / 竖屏 / 超宽屏」。「随机一张」按设置中的来源取图。「换一批」随机选择 1–24 页，重启后保留上次的起始页。触底自动加载下一页；`Ctrl+R` 刷新
@@ -178,10 +178,11 @@ Windows 桌面版用 C# + WPF（.NET 8）实现，功能对齐 iOS 版并利用 
 - **壁纸库**：收藏、已缓存图片（可预览 / 收藏 / 一键设壁纸）、图片缓存大小与清除、清空收藏；**缓存位置可更改**（支持跨盘，更改时自动迁移已缓存文件并修正桌面壁纸路径，可一键恢复默认 `%LOCALAPPDATA%\PaperProto`）
 - **其他**：开机自启（HKCU Run）、单实例（二次启动唤起已有窗口）、窗口位置 / 大小记忆
 
+从源码构建需要 .NET 8 SDK、Rust 的 x64 MSVC 工具链和 Visual Studio C++ 生成工具。在仓库根目录运行下列命令。
+
 ```powershell
-cd windows\PaperProto.Windows
-dotnet run -c Release
-# 或发布单文件 exe（自包含 .NET 运行时，无需另装 .NET SDK）
+dotnet run --project windows\PaperProto.Windows -c Release
+# 或发布单文件 exe
 powershell -ExecutionPolicy Bypass -File windows\publish.ps1
 ```
 

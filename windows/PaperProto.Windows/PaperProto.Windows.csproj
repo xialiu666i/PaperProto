@@ -11,7 +11,9 @@
     <AssemblyName>岚屿</AssemblyName>
     <RootNamespace>PaperProto.Windows</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
+    <LanyuRustTarget Condition="'$(LanyuRustTarget)' == ''">x86_64-pc-windows-msvc</LanyuRustTarget>
+    <RustOutput>$(MSBuildProjectDirectory)/obj/rust</RustOutput>
     <Product>岚屿</Product>
     <AssemblyTitle>岚屿</AssemblyTitle>
     <Description>岚屿桌面壁纸</Description>
@@ -20,7 +22,14 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
 
+  <!-- WPF 通过 C ABI 调用。发布时随 .NET 的原生依赖一起打入单文件。 -->
+  <Target Name="BuildGalleryCore" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="cargo build --locked --release --target $(LanyuRustTarget) --manifest-path &quot;$(MSBuildProjectDirectory)/../lanyu-core/Cargo.toml&quot; --target-dir &quot;$(RustOutput)&quot;" />
+  </Target>
+
   <ItemGroup>
+    <Content Include="$(RustOutput)/$(LanyuRustTarget)/release/lanyu_core.dll" Link="lanyu_core.dll"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="../../Resources/gallery.json" LogicalName="gallery.json" />
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\appicon.png" />

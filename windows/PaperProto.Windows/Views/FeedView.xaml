@@ -127,12 +127,11 @@
                     <ItemsControl x:Name="FeedItems" Focusable="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <controls:MasonryPanel Spacing="14" MinColumnWidth="220" MaxColumns="6"/>
+                                <controls:MasonryPanel/>
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemContainerStyle>
                             <Style TargetType="ContentPresenter">
-                                <Setter Property="controls:MasonryPanel.AspectRatio" Value="{Binding GridAspectRatio}"/>
                                 <Setter Property="HorizontalAlignment" Value="Stretch"/>
                                 <Setter Property="VerticalAlignment" Value="Stretch"/>
                             </Style>

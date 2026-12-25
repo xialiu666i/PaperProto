@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using PaperProto.Windows.Models;
 using PaperProto.Windows.ViewModels;
@@ -55,16 +56,27 @@ public partial class WallpaperCard : UserControl
     public WallpaperCard()
     {
         InitializeComponent();
-        DataContextChanged += (_, _) => LoadThumb();
-        Loaded += (_, _) => LoadThumb();
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is PhotoItem previous) previous.ReleaseThumb();
+            UpdateThumb();
+        };
+        IsVisibleChanged += (_, _) => UpdateThumb();
+        SizeChanged += (_, _) => UpdateThumb();
     }
 
-    private void LoadThumb()
+    private void UpdateThumb()
     {
-        if (DataContext is PhotoItem item)
+        if (DataContext is not PhotoItem item) return;
+        if (!IsVisible)
         {
-            _ = item.LoadThumbAsync();
+            item.ReleaseThumb();
+            return;
         }
+        if (ActualWidth <= 0 || ActualHeight <= 0) return;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        _ = item.LoadThumbAsync((int)Math.Ceiling(ActualWidth * dpi.DpiScaleX),
+                               (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY));
     }
 
     private void OnRootClick(object sender, MouseButtonEventArgs e)

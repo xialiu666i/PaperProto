@@ -33,6 +33,13 @@ public partial class DetailView : UserControl
     public DetailView()
     {
         InitializeComponent();
+        IsVisibleChanged += (_, _) =>
+        {
+            // 关闭到托盘时释放详情位图，恢复窗口后从原图缓存重建同一张预览。
+            if (_photo == null || !IsOpen) return;
+            if (IsVisible) StartImageLoad(_photo);
+            else ReleaseImage();
+        };
     }
 
     public void Init(AppServices services, MainWindow host)
@@ -58,13 +65,19 @@ public partial class DetailView : UserControl
 
     public void Close()
     {
+        ReleaseImage();
+        _photo = null;
+        _siblings.Clear();
+        Visibility = Visibility.Collapsed;
+    }
+
+    private void ReleaseImage()
+    {
         _loadGeneration++;
         try { _loadCts?.Cancel(); } catch { }
         _loadCts?.Dispose();
         _loadCts = null;
-        Visibility = Visibility.Collapsed;
         PhotoImage.Source = null;
-        _photo = null;
     }
 
     public void GoPrev() => Step(-1);
@@ -83,11 +96,6 @@ public partial class DetailView : UserControl
     private void LoadPhoto(PaperPhoto photo)
     {
         _photo = photo;
-        int generation = ++_loadGeneration;
-        try { _loadCts?.Cancel(); } catch { }
-        _loadCts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _loadCts = cts;
 
         // 文本信息
         TitleText.Text = photo.TitleText;
@@ -114,11 +122,16 @@ public partial class DetailView : UserControl
         Backdrop.Background = HexBrushConverter.TryCreate(photo.Color) ?? new SolidColorBrush(Color.FromRgb(10, 10, 12));
         UpdateFavoriteUi();
 
-        // 图片
-        PhotoImage.Source = null;
-        ImageSpinner.Visibility = Visibility.Visible;
         ResetSaveUi();
-        _ = LoadImagesAsync(photo, generation, cts.Token);
+        StartImageLoad(photo);
+    }
+
+    private void StartImageLoad(PaperPhoto photo)
+    {
+        ReleaseImage();
+        _loadCts = new CancellationTokenSource();
+        ImageSpinner.Visibility = Visibility.Visible;
+        _ = LoadImagesAsync(photo, _loadGeneration, _loadCts.Token);
     }
 
     private async Task LoadImagesAsync(PaperPhoto photo, int generation, CancellationToken ct)
@@ -148,7 +161,10 @@ public partial class DetailView : UserControl
         {
             string path = await _services.Wallpaper.EnsureOriginalAsync(photo, ct);
             if (generation != _loadGeneration) return;
-            var full = await ImageLoader.DecodeFileAsync(path, 2400);
+            var dpi = VisualTreeHelper.GetDpi(this);
+            int width = Math.Clamp((int)Math.Ceiling(ActualWidth * dpi.DpiScaleX), 1200, 3840);
+            int height = Math.Clamp((int)Math.Ceiling(ActualHeight * dpi.DpiScaleY), 900, 2160);
+            var full = await ImageLoader.DecodeFileAsync(path, width, height, ct);
             if (generation != _loadGeneration) return;
             if (full != null)
             {

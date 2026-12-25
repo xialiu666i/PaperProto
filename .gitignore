@@ -23,4 +23,5 @@ Screenshots/*.png
 windows/**/bin/
 windows/**/obj/
 windows/dist/
+windows/lanyu-core/target/
 *.user

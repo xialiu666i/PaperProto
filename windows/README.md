@@ -1,6 +1,6 @@
 # 岚屿 for Windows
 
-岚屿使用 C#、WPF 和 .NET 8 开发。在线图库支持六源混搭，图片版权归原作者所有。实现细节见 [Windows 版规格](../WINDOWS_PORT_SPEC.md)。
+岚屿使用 WPF 和 .NET 8 构建界面，Rust 负责瀑布流布局、可见范围、解码尺寸和壁纸主色计算。在线图库支持六源混搭，图片版权归原作者所有。实现细节见 [Windows 版规格](../WINDOWS_PORT_SPEC.md)。
 
 ## 界面预览
 
@@ -41,9 +41,13 @@
 - **设置页**：随机来源、自动换壁纸（开关 / 间隔 / 方向 / 多屏 / 开机自启 / 状态 / 立即换一张）、外观（主题色跟随壁纸）、壁纸库（收藏数、已缓存数、缓存大小、清除缓存、缓存位置、清空收藏）、关于
 - **其他**：开机自启（`HKCU\...\Run`）、单实例（二次启动唤起已有窗口）、窗口位置大小记忆、`Ctrl+R` 刷新
 
+## 浏览时的内存占用
+
+发现、收藏和缓存页只创建当前视口及上下各半屏的卡片。滚出预取区时释放对应位图，切页或隐藏到托盘时取消待加载的图片。原图和缩略图流式写入磁盘，图片预览按显示尺寸解码，保存和设为壁纸使用原分辨率文件。
+
 ## 构建 / 运行
 
-需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)（Windows 10 1809+ / Windows 11）。
+直接运行发布版 EXE 即可，Rust 库已随程序打包。自行编译需要 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)、[Rust](https://rustup.rs/) 的 x86_64-pc-windows-msvc 目标和 Visual Studio 的「使用 C++ 的桌面开发」生成工具。MSBuild 会自动调用 Cargo 编译 `../lanyu-core`。
 
 ```powershell
 cd windows\PaperProto.Windows
@@ -87,7 +91,7 @@ PaperProto.Windows/
 ├─ Services/
 │  ├─ Collections.cs       维基共享资源、NASA、精选图录和图源检测
 │  ├─ WallpaperApi.cs       综合图库、精选摄影与 Wallhaven，分页、筛选和随机
-│  ├─ ImageLoader.cs        缩略图 / 预览图内存 + 磁盘缓存、原图下载、WIC 解码
+│  ├─ ImageLoader.cs        按视口请求缩略图、流式下载和 WIC 降采样解码
 │  ├─ WallpaperService.cs   原图落盘、注册表填充方式、IDesktopWallpaper / SystemParametersInfo 设壁纸、另存
 │  ├─ AutoWallpaperService.cs  自动换壁纸定时器（时间戳减法判断到期、历史去重、失败退避）
 │  ├─ RandomPicker.cs       随机挑图（方向筛选、在线失败退回收藏）

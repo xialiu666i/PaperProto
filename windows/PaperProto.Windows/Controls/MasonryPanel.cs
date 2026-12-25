@@ -1,106 +1,113 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using PaperProto.Windows.Models;
+using PaperProto.Windows.Services;
+using PaperProto.Windows.ViewModels;
 
 namespace PaperProto.Windows.Controls;
 
-/// <summary>
-/// 瀑布流面板：按可用宽度自动决定列数（约 220–300px 一列），
-/// 每个条目按附加属性 AspectRatio（宽/高）算高度，并放进当前最矮的一列（对齐 iOS 版 Masonry.split 的思路）。
-/// </summary>
-public sealed class MasonryPanel : Panel
+/// <summary>由 Rust 从条目比例计算整页高度，WPF 只实例化当前视口和预取区的卡片。</summary>
+public sealed class MasonryPanel : VirtualizingPanel
 {
-    public static readonly DependencyProperty SpacingProperty = DependencyProperty.Register(
-        nameof(Spacing), typeof(double), typeof(MasonryPanel),
-        new FrameworkPropertyMetadata(14.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+    private ScrollViewer? _scroller;
+    private GalleryCore.LayoutCell[] _cells = Array.Empty<GalleryCore.LayoutCell>();
+    private int _first;
 
-    public static readonly DependencyProperty MinColumnWidthProperty = DependencyProperty.Register(
-        nameof(MinColumnWidth), typeof(double), typeof(MasonryPanel),
-        new FrameworkPropertyMetadata(220.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
-
-    public static readonly DependencyProperty MaxColumnsProperty = DependencyProperty.Register(
-        nameof(MaxColumns), typeof(int), typeof(MasonryPanel),
-        new FrameworkPropertyMetadata(6, FrameworkPropertyMetadataOptions.AffectsMeasure));
-
-    public static readonly DependencyProperty AspectRatioProperty = DependencyProperty.RegisterAttached(
-        "AspectRatio", typeof(double), typeof(MasonryPanel),
-        new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
-
-    public static double GetAspectRatio(DependencyObject element) => (double)element.GetValue(AspectRatioProperty);
-    public static void SetAspectRatio(DependencyObject element, double value) => element.SetValue(AspectRatioProperty, value);
-
-    public double Spacing
+    public MasonryPanel()
     {
-        get => (double)GetValue(SpacingProperty);
-        set => SetValue(SpacingProperty, value);
+        Loaded += (_, _) =>
+        {
+            for (var node = VisualTreeHelper.GetParent(this); node != null; node = VisualTreeHelper.GetParent(node))
+            {
+                if (node is not ScrollViewer scroller) continue;
+                _scroller = scroller;
+                scroller.ScrollChanged += OnScroll;
+                break;
+            }
+            InvalidateMeasure();
+        };
+        Unloaded += (_, _) =>
+        {
+            if (_scroller != null) _scroller.ScrollChanged -= OnScroll;
+            _scroller = null;
+        };
     }
 
-    public double MinColumnWidth
+    private void OnScroll(object sender, ScrollChangedEventArgs e)
     {
-        get => (double)GetValue(MinColumnWidthProperty);
-        set => SetValue(MinColumnWidthProperty, value);
+        if (e.VerticalChange != 0 || e.ViewportHeightChange != 0) InvalidateMeasure();
     }
 
-    public int MaxColumns
+    protected override void OnItemsChanged(object sender, ItemsChangedEventArgs args)
     {
-        get => (int)GetValue(MaxColumnsProperty);
-        set => SetValue(MaxColumnsProperty, value);
+        base.OnItemsChanged(sender, args);
+        _cells = Array.Empty<GalleryCore.LayoutCell>();
+        // 追加翻页保留已显示的容器。移除或移动时，生成器已经更新了索引，需同步移除对应视觉元素。
+        if (args.ItemUICount > 0 && args.Action is NotifyCollectionChangedAction.Remove
+            or NotifyCollectionChangedAction.Replace or NotifyCollectionChangedAction.Move)
+        {
+            int start = args.Action == NotifyCollectionChangedAction.Move ? args.OldPosition.Index : args.Position.Index;
+            RemoveInternalChildRange(start, args.ItemUICount);
+        }
     }
-
-    private readonly List<Rect> _rects = new();
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        _rects.Clear();
-        int count = InternalChildren.Count;
-        double width = double.IsInfinity(availableSize.Width) || availableSize.Width <= 0 ? 900 : availableSize.Width;
-        if (count == 0) return new Size(width, 0);
-
-        double spacing = Math.Max(0, Spacing);
-        // 整页为超宽图时减少列数，给 32:9 卡片的预览和操作按钮留足高度。
-        bool panoramic = InternalChildren.Cast<UIElement>().All(child => GetAspectRatio(child) >= PaperPhoto.UltraWideRatio);
-        double minimum = Math.Max(panoramic ? 390 : 80, MinColumnWidth);
-        int columns = (int)((width + spacing) / (minimum + spacing));
-        columns = Math.Clamp(columns, 1, Math.Max(1, Math.Min(MaxColumns, count)));
-        double columnWidth = (width - spacing * (columns - 1)) / columns;
-
-        var heights = new double[columns];
-        for (int i = 0; i < count; i++)
+        var items = ItemsControl.GetItemsOwner(this).Items;
+        double width = double.IsFinite(availableSize.Width) ? availableSize.Width : 900;
+        if (_cells.Length != items.Count)
         {
-            var child = InternalChildren[i];
-            double aspect = GetAspectRatio(child);
-            if (double.IsNaN(aspect) || aspect <= 0) aspect = 1;
-            aspect = Math.Clamp(aspect, 0.45, 3.6);
-
-            // 放进当前最矮的一列（相同时取靠左的列）
-            int target = 0;
-            for (int c = 1; c < columns; c++)
-            {
-                if (heights[c] < heights[target] - 0.01) target = c;
-            }
-
-            double x = target * (columnWidth + spacing);
-            double y = heights[target];
-            double height = Math.Max(96, Math.Round(columnWidth / aspect));
-            var rect = new Rect(x, y, columnWidth, height);
-            _rects.Add(rect);
-            child.Measure(new Size(columnWidth, height));
-            heights[target] = y + height + spacing;
+            _cells = new GalleryCore.LayoutCell[items.Count];
+            for (int i = 0; i < items.Count; i++)
+                _cells[i].Aspect = ((PhotoItem)items[i]).GridAspectRatio;
         }
 
-        double total = heights.Max() - spacing;
-        return new Size(width, Math.Max(0, total));
+        var view = GalleryCore.Layout(_cells, _cells.Length, width, _scroller?.VerticalOffset ?? 0,
+            _scroller?.ViewportHeight ?? 0, PaperPhoto.UltraWideRatio);
+        _first = view.First;
+
+        // 先释放滑出预取区的容器，再按原列表顺序生成缺失项，保留相邻视口重叠的卡片。
+        var children = InternalChildren;
+        var generator = ItemContainerGenerator;
+        for (int i = children.Count - 1; i >= 0; i--)
+        {
+            var position = new GeneratorPosition(i, 0);
+            int index = generator.IndexFromGeneratorPosition(position);
+            if (index >= view.First && index < view.End) continue;
+            // WPF 虚拟化会先把 DataContext 换成 DisconnectedSource，此后卡片收不到原条目的隐藏事件。
+            // 必须在移除容器前清掉列表模型持有的位图，并取消排队中的下载。
+            ((PhotoItem)items[index]).ReleaseThumb();
+            generator.Remove(position, 1);
+            RemoveInternalChildRange(i, 1);
+        }
+        if (view.End > view.First)
+        {
+            var start = generator.GeneratorPositionFromIndex(view.First);
+            using var generation = generator.StartAt(start, GeneratorDirection.Forward, true);
+            for (int i = view.First; i < view.End; i++)
+            {
+                var child = (UIElement)generator.GenerateNext(out bool created);
+                if (created)
+                {
+                    InsertInternalChild(i - view.First, child);
+                    generator.PrepareItemContainer(child);
+                }
+                child.Measure(new Size(_cells[i].Width, _cells[i].Height));
+            }
+        }
+        return new Size(width, view.Extent);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        int count = Math.Min(InternalChildren.Count, _rects.Count);
-        for (int i = 0; i < count; i++)
+        for (int i = 0; i < InternalChildren.Count; i++)
         {
-            InternalChildren[i].Arrange(_rects[i]);
+            var cell = _cells[_first + i];
+            InternalChildren[i].Arrange(new Rect(cell.X, cell.Y, cell.Width, cell.Height));
         }
         return finalSize;
     }

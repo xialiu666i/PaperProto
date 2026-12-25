@@ -55,14 +55,19 @@ public sealed class WallpaperService
                 return path;
             }
 
-            byte[] bytes = await DownloadWithRetryAsync(url!, ct).ConfigureAwait(false);
-            if (bytes.Length == 0) throw new WallpaperException("图片下载失败：内容为空");
-            bytes = NormalizeToJpeg(bytes, url!);
-
             Directory.CreateDirectory(AppPaths.WallpapersDir);
             string tmp = path + ".part";
-            await File.WriteAllBytesAsync(tmp, bytes, ct).ConfigureAwait(false);
-            File.Move(tmp, path, overwrite: true);
+            try
+            {
+                await DownloadWithRetryAsync(url, tmp, ct).ConfigureAwait(false);
+                NormalizeToJpeg(tmp);
+                ct.ThrowIfCancellationRequested();
+                File.Move(tmp, path, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(tmp);
+            }
             _cacheLibrary.Record(photo);
             return path;
         }
@@ -72,7 +77,7 @@ public sealed class WallpaperService
         }
     }
 
-    private async Task<byte[]> DownloadWithRetryAsync(string url, CancellationToken ct)
+    private async Task DownloadWithRetryAsync(string url, string tmp, CancellationToken ct)
     {
         Exception? last = null;
         for (int attempt = 0; attempt < 3; attempt++)
@@ -80,7 +85,8 @@ public sealed class WallpaperService
             ct.ThrowIfCancellationRequested();
             try
             {
-                return await _images.DownloadBytesAsync(url, ct, timeoutSeconds: 90).ConfigureAwait(false);
+                await _images.DownloadFileAsync(url, tmp, ct, timeoutSeconds: 90).ConfigureAwait(false);
+                return;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -89,6 +95,7 @@ public sealed class WallpaperService
             catch (Exception ex)
             {
                 last = ex;
+                System.Diagnostics.Trace.WriteLine($"[岚屿] 原图下载第 {attempt + 1} 次失败：{ex.Message}");
                 try { await Task.Delay(600 * (attempt + 1), ct).ConfigureAwait(false); } catch { }
             }
         }
@@ -96,26 +103,32 @@ public sealed class WallpaperService
     }
 
     /// <summary>CDN 基本都是 jpg；遇到其它格式（png/webp 等）时用 WIC 转成 jpg 再落盘</summary>
-    private static byte[] NormalizeToJpeg(byte[] bytes, string url)
+    private static void NormalizeToJpeg(string path)
     {
-        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) return bytes;
+        string converted = path + ".jpg";
         try
         {
-            using var input = new MemoryStream(bytes);
-            var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(
-                input,
-                System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
-                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
-            var frame = decoder.Frames[0];
-            var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 92 };
-            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(frame));
-            using var output = new MemoryStream();
-            encoder.Save(output);
-            return output.ToArray();
+            using (var input = new BufferedStream(File.OpenRead(path)))
+            {
+                if (input.ReadByte() == 0xFF && input.ReadByte() == 0xD8 && input.ReadByte() == 0xFF) return;
+                input.Position = 0;
+                var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(
+                    input, System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+                    System.Windows.Media.Imaging.BitmapCacheOption.None);
+                var encoder = new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 92 };
+                encoder.Frames.Add(decoder.Frames[0]);
+                using var output = File.Create(converted);
+                encoder.Save(output);
+            }
+            File.Move(converted, path, overwrite: true);
         }
-        catch
+        catch (Exception ex)
         {
-            return bytes;
+            System.Diagnostics.Trace.WriteLine($"[岚屿] JPEG 转换失败，保留原格式：{ex.Message}");
+        }
+        finally
+        {
+            File.Delete(converted);
         }
     }
 
