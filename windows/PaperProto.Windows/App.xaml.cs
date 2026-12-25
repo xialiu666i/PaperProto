@@ -41,6 +41,7 @@ public partial class App : Application
             return;
         }
         _ownsMutex = true;
+        TrayService.InitializeShell(e.Args.Length == 2 && e.Args[0] == "--after-update");
 
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         var listener = new Thread(() =>

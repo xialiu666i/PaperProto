@@ -1,6 +1,6 @@
 # 岚屿 for Windows
 
-岚屿使用 WPF 和 .NET 8 构建界面，Rust 负责瀑布流布局、可见范围、解码尺寸和壁纸主色计算。在线图库支持六源混搭，图片版权归原作者所有。实现细节见 [Windows 版规格](../WINDOWS_PORT_SPEC.md)。
+岚屿使用 WPF 和 .NET 8 构建界面，Rust 负责瀑布流布局、可见范围、解码尺寸、壁纸取色以及任务栏和托盘交互。在线图库支持六源混搭，图片版权归原作者所有。实现细节见 [Windows 版规格](../WINDOWS_PORT_SPEC.md)。
 
 ## 界面预览
 
@@ -43,7 +43,7 @@
 
 ## 浏览时的内存占用
 
-发现、收藏和缓存页只创建当前视口及上下各半屏的卡片。滚出预取区时释放对应位图，切页或隐藏到托盘时取消待加载的图片。原图和缩略图流式写入磁盘，图片预览按显示尺寸解码，保存和设为壁纸使用原分辨率文件。
+发现、收藏和缓存页会复用卡片，只加载视口及上下各 30% 屏高的内容。滚动时用二分查找定位可见范围，列表或宽度变化时重新布局。滚出预取区时释放对应位图，切页或隐藏到托盘时取消待加载的图片。原图和缩略图流式写入磁盘，图片预览按显示尺寸解码，保存和设为壁纸使用原分辨率文件。
 
 ## 构建 / 运行
 
@@ -60,10 +60,10 @@ dotnet run -c Release
 
 ```powershell
 cd windows\PaperProto.Windows
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o ..\dist\win-x64
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false -o ..\dist\win-x64
 ```
 
-产出 `windows\dist\win-x64\岚屿.exe`（自包含 .NET 运行时，无需另装 SDK，双击即可运行）。
+产出 `windows\dist\win-x64\岚屿.exe`。单文件包含 .NET 运行时与 Rust 库。发布时关闭单文件压缩，以较大的下载体积换取较低的运行内存。
 
 也可以直接运行仓库里的脚本：`powershell -ExecutionPolicy Bypass -File windows\publish.ps1`。
 
@@ -101,7 +101,7 @@ PaperProto.Windows/
 │  ├─ SettingsService.cs / LibraryService.cs / CacheLibraryService.cs / JsonUtil.cs  本地持久化
 │  ├─ AppPaths.cs           路径约定（缓存根目录可切换）
 │  ├─ AutoStartService.cs   HKCU Run 开机自启
-│  └─ TrayService.cs        NotifyIcon 托盘图标与右键菜单
+│  └─ TrayService.cs        任务栏、托盘及右键菜单的原生消息处理
 ├─ ViewModels/              PhotoItem、FeedViewModel（刷新随机页 / 记住起始页 / 翻页 / 切换比例重置）
 ├─ Controls/                MasonryPanel（瀑布流）、WallpaperCard（卡片）、Spinner
 ├─ Views/                   MainWindow（自绘标题栏 + WindowChrome）、FeedView、DetailView、FavoritesView、CachedView、SettingsView

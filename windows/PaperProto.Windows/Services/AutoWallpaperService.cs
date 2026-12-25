@@ -95,10 +95,10 @@ public sealed class AutoWallpaperService : IDisposable
             bool useFavorites = s.RandomSource == "favorites";
 
             double screenAspect = 0;
-            if (orientation == "ultrawide" && System.Windows.Forms.Screen.PrimaryScreen is { } primary)
+            if (orientation == "ultrawide")
             {
-                var bounds = primary.Bounds;
-                screenAspect = (double)bounds.Width / bounds.Height;
+                screenAspect = System.Windows.SystemParameters.PrimaryScreenWidth /
+                               System.Windows.SystemParameters.PrimaryScreenHeight;
             }
 
             var photo = await _picker.PickAsync(gallery, orientation, useFavorites, ct, s.History, screenAspect).ConfigureAwait(false);

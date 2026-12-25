@@ -59,20 +59,30 @@ public partial class WallpaperCard : UserControl
         DataContextChanged += (_, e) =>
         {
             if (e.OldValue is PhotoItem previous) previous.ReleaseThumb();
-            UpdateThumb();
+            ScheduleThumb();
         };
-        IsVisibleChanged += (_, _) => UpdateThumb();
-        SizeChanged += (_, _) => UpdateThumb();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) ScheduleThumb();
+            else if (DataContext is PhotoItem item) item.ReleaseThumb();
+        };
+        SizeChanged += (_, _) => ScheduleThumb();
+    }
+
+    private bool _thumbScheduled;
+
+    private void ScheduleThumb()
+    {
+        // 容器复用时先换数据再布局。合并这一帧的变化，避免按上一张图的高度解码。
+        if (_thumbScheduled || !IsVisible) return;
+        _thumbScheduled = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(UpdateThumb));
     }
 
     private void UpdateThumb()
     {
-        if (DataContext is not PhotoItem item) return;
-        if (!IsVisible)
-        {
-            item.ReleaseThumb();
-            return;
-        }
+        _thumbScheduled = false;
+        if (!IsVisible || DataContext is not PhotoItem item) return;
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
         var dpi = VisualTreeHelper.GetDpi(this);
         _ = item.LoadThumbAsync((int)Math.Ceiling(ActualWidth * dpi.DpiScaleX),

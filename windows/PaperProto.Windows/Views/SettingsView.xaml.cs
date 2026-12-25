@@ -30,8 +30,6 @@ public partial class SettingsView : UserControl
     private readonly DispatcherTimer _statusTimer;
     private bool _loading = true;
     private bool _changingNow;
-    private DateTime _nextCheck;
-    private AppUpdate? _availableUpdate;
     private CancellationTokenSource? _download;
 
     public SettingsView(AppServices services, MainWindow host)
@@ -77,32 +75,13 @@ public partial class SettingsView : UserControl
 
     // MARK: - 软件更新
 
-    internal async Task CheckForUpdatesAsync(bool manual = false)
+    internal bool Downloading => _download != null;
+
+    internal void ShowUpdateStatus(string status, bool checking)
     {
-        if (!UpdateButton.IsEnabled || _download != null || (!manual && DateTime.UtcNow < _nextCheck)) return;
-        UpdateButton.IsEnabled = false;
-        UpdateStatus.Text = "正在检查新版本…";
-        try
-        {
-            _availableUpdate = await AppUpdate.CheckAsync();
-            _nextCheck = DateTime.UtcNow.AddDays(1);
-            _host.UpdateDot.Visibility = _availableUpdate == null ? Visibility.Collapsed : Visibility.Visible;
-            UpdateStatus.Text = _availableUpdate == null ? "已是最新版本" : $"发现新版本 {_availableUpdate.Version}";
-            UpdateButton.Content = _availableUpdate == null ? "检查更新" : "立即更新";
-        }
-        catch (Exception ex)
-        {
-            _nextCheck = DateTime.UtcNow.AddMinutes(15);
-            _availableUpdate = null;
-            _host.UpdateDot.Visibility = Visibility.Collapsed;
-            UpdateButton.Content = "检查更新";
-            UpdateStatus.Text = "检查失败，请重试或查看发布页";
-            Trace.WriteLine($"[岚屿] 检查更新失败：{ex.Message}");
-        }
-        finally
-        {
-            UpdateButton.IsEnabled = true;
-        }
+        UpdateStatus.Text = status;
+        UpdateButton.IsEnabled = !checking;
+        UpdateButton.Content = _host.AvailableUpdate == null ? "检查更新" : "立即更新";
     }
 
     private void OnReleasePageClick(object sender, RoutedEventArgs e)
@@ -122,9 +101,9 @@ public partial class SettingsView : UserControl
             _download.Cancel();
             return;
         }
-        if (_availableUpdate is not { } update)
+        if (_host.AvailableUpdate is not { } update)
         {
-            await CheckForUpdatesAsync(manual: true);
+            await _host.CheckForUpdatesAsync(manual: true);
             return;
         }
         if (!AppUpdate.CanInstall)
@@ -167,9 +146,8 @@ public partial class SettingsView : UserControl
                 UnauthorizedAccessException => "目录不可写，请从发布页手动更新",
                 _ => "更新失败，请重试或查看发布页"
             };
-            _host.UpdateDot.Visibility = Visibility.Collapsed;
+            _host.ClearUpdate();
             UpdateButton.Content = "检查更新";
-            _availableUpdate = null;
             return;
         }
         finally
@@ -248,6 +226,7 @@ public partial class SettingsView : UserControl
             Dispatcher.BeginInvoke(new Action(OnCacheLibraryChanged));
             return;
         }
+        if (!IsLoaded) return;
         RefreshLibraryStats();
         _ = RefreshCacheSizeAsync();
     }

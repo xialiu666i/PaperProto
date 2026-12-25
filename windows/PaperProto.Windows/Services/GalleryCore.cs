@@ -8,19 +8,20 @@ internal static class GalleryCore
     [StructLayout(LayoutKind.Sequential)]
     internal struct LayoutCell
     {
-        public double Aspect, X, Y, Width, Height;
+        public double Aspect, X, Y, Width, Height, MaxBottom;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct Viewport
     {
-        public double Extent;
         public int First, End;
     }
 
     [DllImport("lanyu_core", EntryPoint = "lanyu_layout", CallingConvention = CallingConvention.Cdecl)]
-    internal static extern Viewport Layout([In, Out] LayoutCell[] cells, int count, double width,
-        double top, double height, double wideRatio);
+    internal static extern double Layout([In, Out] LayoutCell[] cells, int count, double width, double wideRatio);
+
+    [DllImport("lanyu_core", EntryPoint = "lanyu_viewport", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern Viewport VisibleRange([In] LayoutCell[] cells, int count, double top, double height);
 
     [DllImport("lanyu_core", EntryPoint = "lanyu_accent", CallingConvention = CallingConvention.Cdecl)]
     internal static extern uint Accent([In] byte[] pixels, int length);

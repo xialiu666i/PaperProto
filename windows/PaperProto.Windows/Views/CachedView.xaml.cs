@@ -24,9 +24,18 @@ public partial class CachedView : UserControl
         _host = host;
         InitializeComponent();
         Items.ItemsSource = _items;
-        _services.CacheLibrary.Changed += OnCacheLibraryChanged;
-        _services.Library.Changed += SyncFavorites;
-        Rebuild();
+        // 浏览详情和自动轮换都会更新缓存记录，离开本页后避免反复重建隐藏的卡片列表。
+        Loaded += (_, _) =>
+        {
+            _services.CacheLibrary.Changed += OnCacheLibraryChanged;
+            _services.Library.Changed += SyncFavorites;
+            Rebuild();
+        };
+        Unloaded += (_, _) =>
+        {
+            _services.CacheLibrary.Changed -= OnCacheLibraryChanged;
+            _services.Library.Changed -= SyncFavorites;
+        };
     }
 
     private void OnCacheLibraryChanged()
@@ -40,7 +49,7 @@ public partial class CachedView : UserControl
         Rebuild();
     }
 
-    public void Rebuild()
+    private void Rebuild()
     {
         var entries = _services.CacheLibrary.Snapshot();
         _items.Clear();

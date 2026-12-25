@@ -4,14 +4,13 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <AssemblyName>岚屿</AssemblyName>
     <RootNamespace>PaperProto.Windows</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <LanyuRustTarget Condition="'$(LanyuRustTarget)' == ''">x86_64-pc-windows-msvc</LanyuRustTarget>
     <RustOutput>$(MSBuildProjectDirectory)/obj/rust</RustOutput>
     <Product>岚屿</Product>

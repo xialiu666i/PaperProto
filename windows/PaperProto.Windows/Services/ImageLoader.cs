@@ -29,12 +29,12 @@ public sealed class ImageLoader
     // MARK: - 图片加载
 
     public Task<BitmapSource?> GetThumbAsync(PaperPhoto photo, int width, int height, CancellationToken ct) =>
-        LoadAsync(AppPaths.ThumbPath(photo.Id), photo.ThumbUrl, width, height, true, ct);
+        Task.Run(() => LoadAsync(AppPaths.ThumbPath(photo.Id), photo.ThumbUrl, width, height, true, ct), ct);
 
     public Task<BitmapSource?> GetSmallAsync(PaperPhoto photo, CancellationToken ct)
     {
         string path = photo.PreviewUrl == photo.ThumbUrl ? AppPaths.ThumbPath(photo.Id) : AppPaths.SmallPath(photo.Id);
-        return LoadAsync(path, photo.PreviewUrl, 1400, 1000, false, ct);
+        return Task.Run(() => LoadAsync(path, photo.PreviewUrl, 1400, 1000, false, ct), ct);
     }
 
     private async Task<BitmapSource?> LoadAsync(string path, string? url, int width, int height, bool fill, CancellationToken ct)
@@ -43,9 +43,10 @@ public sealed class ImageLoader
         await queue.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            // 命中缓存时同样在工作线程检查文件和解码，避免慢磁盘阻塞滚动。
             if (File.Exists(path))
             {
-                var cached = await DecodeFileAsync(path, width, height, ct, fill).ConfigureAwait(false);
+                var cached = DecodeFile(path, width, height, fill);
                 if (cached != null) return cached;
                 ct.ThrowIfCancellationRequested();
                 Trace.WriteLine("[岚屿] 缩略图缓存解码失败，重新下载");
@@ -56,7 +57,8 @@ public sealed class ImageLoader
             try
             {
                 await DownloadFileAsync(url, tmp, ct, 45).ConfigureAwait(false);
-                var image = await DecodeFileAsync(tmp, width, height, ct, fill).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                var image = DecodeFile(tmp, width, height, fill);
                 if (image != null) File.Move(tmp, path, overwrite: true);
                 return image;
             }
@@ -104,9 +106,9 @@ public sealed class ImageLoader
 
     // MARK: - 解码
 
-    public static Task<BitmapSource?> DecodeFileAsync(string path, int width, int height, CancellationToken ct, bool fill = false)
+    public static Task<BitmapSource?> DecodeFileAsync(string path, int width, int height, CancellationToken ct)
     {
-        return Task.Run(() => DecodeFile(path, width, height, fill), ct);
+        return Task.Run(() => DecodeFile(path, width, height), ct);
     }
 
     public static BitmapSource? DecodeFile(string path, int width, int height, bool fill = false)

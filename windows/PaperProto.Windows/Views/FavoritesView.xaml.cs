@@ -23,11 +23,16 @@ public partial class FavoritesView : UserControl
         _host = host;
         InitializeComponent();
         Items.ItemsSource = _items;
-        _services.Library.Changed += Rebuild;
-        Rebuild();
+        // 只在页面挂载时维护列表，隐藏的页面无需响应每次收藏变化。
+        Loaded += (_, _) =>
+        {
+            _services.Library.Changed += Rebuild;
+            Rebuild();
+        };
+        Unloaded += (_, _) => _services.Library.Changed -= Rebuild;
     }
 
-    public void Rebuild()
+    private void Rebuild()
     {
         var favorites = _services.Library.Snapshot();
         _items.Clear();

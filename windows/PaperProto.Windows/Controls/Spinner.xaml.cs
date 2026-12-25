@@ -12,8 +12,11 @@ public partial class Spinner : UserControl
     public Spinner()
     {
         InitializeComponent();
-        Loaded += (_, _) => Start();
-        Unloaded += (_, _) => Stop();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) Start();
+            else Stop();
+        };
     }
 
     private void Start()

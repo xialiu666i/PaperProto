@@ -20,9 +20,13 @@ public partial class MainWindow : Window
 {
     private readonly AppServices _services;
     private readonly FeedView _feedView;
-    private readonly FavoritesView _favoritesView;
-    private readonly CachedView _cachedView;
-    private readonly SettingsView _settingsView;
+    private FavoritesView? _favoritesView;
+    private CachedView? _cachedView;
+    private SettingsView? _settingsView;
+    private DateTime _nextCheck;
+    private bool _checking;
+    private string _updateStatus = "启动时自动检查新版本";
+    internal AppUpdate? AvailableUpdate { get; private set; }
     private readonly TrayService _tray;
     private readonly DispatcherTimer _toastTimer;
     private bool _ready;
@@ -40,9 +44,6 @@ public partial class MainWindow : Window
         RestoreWindowBounds();
 
         _feedView = new FeedView(services);
-        _favoritesView = new FavoritesView(services, this);
-        _cachedView = new CachedView(services, this);
-        _settingsView = new SettingsView(services, this);
         DetailOverlay.Init(services, this);
 
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.8) };
@@ -86,12 +87,47 @@ public partial class MainWindow : Window
         RefreshAppearance();
         // 窗口回到前台时检查桌面壁纸是否变了（例如用户在系统设置里换了壁纸），是的话重新提取主题色
         _ = _services.Theme.RefreshAsync();
-        if (_ready) _ = _settingsView.CheckForUpdatesAsync();
+        if (_ready) _ = CheckForUpdatesAsync();
+    }
+
+    // 启动时只请求版本信息。设置页按需创建，首次打开时直接使用最近一次检查结果。
+    internal async Task CheckForUpdatesAsync(bool manual = false)
+    {
+        if (_checking || _settingsView?.Downloading == true || (!manual && DateTime.UtcNow < _nextCheck)) return;
+        _checking = true;
+        _updateStatus = "正在检查新版本…";
+        _settingsView?.ShowUpdateStatus(_updateStatus, true);
+        try
+        {
+            AvailableUpdate = await AppUpdate.CheckAsync();
+            _nextCheck = DateTime.UtcNow.AddDays(1);
+            _updateStatus = AvailableUpdate == null ? "已是最新版本" : $"发现新版本 {AvailableUpdate.Version}";
+            UpdateDot.Visibility = AvailableUpdate == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            _nextCheck = DateTime.UtcNow.AddMinutes(15);
+            _updateStatus = "检查失败，请重试或查看发布页";
+            ClearUpdate();
+            System.Diagnostics.Trace.WriteLine($"[岚屿] 检查更新失败：{ex.Message}");
+        }
+        finally
+        {
+            _checking = false;
+            _settingsView?.ShowUpdateStatus(_updateStatus, false);
+        }
+    }
+
+    internal void ClearUpdate()
+    {
+        AvailableUpdate = null;
+        UpdateDot.Visibility = Visibility.Collapsed;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        _tray.Attach(new WindowInteropHelper(this).Handle);
         try
         {
             var hwnd = new WindowInteropHelper(this).Handle;
@@ -296,16 +332,19 @@ public partial class MainWindow : Window
         {
             case "favorites":
                 _currentSection = "favorites";
-                ContentHost.Content = _favoritesView;
-                _favoritesView.Rebuild();
+                ContentHost.Content = _favoritesView ??= new FavoritesView(_services, this);
                 break;
             case "cached":
                 _currentSection = "cached";
-                ContentHost.Content = _cachedView;
-                _cachedView.Rebuild();
+                ContentHost.Content = _cachedView ??= new CachedView(_services, this);
                 break;
             case "settings":
                 _currentSection = "settings";
+                if (_settingsView == null)
+                {
+                    _settingsView = new SettingsView(_services, this);
+                    _settingsView.ShowUpdateStatus(_updateStatus, _checking);
+                }
                 ContentHost.Content = _settingsView;
                 _settingsView.RefreshAll();
                 break;
@@ -458,11 +497,16 @@ public partial class MainWindow : Window
         }
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        _tray.Dispose();
+        base.OnClosed(e);
+    }
+
     public void ExitApplication()
     {
         _reallyExit = true;
         SaveWindowBounds();
-        _tray.Dispose();
         _services.AutoWallpaper.Dispose();
         Close();
         Application.Current.Shutdown();
