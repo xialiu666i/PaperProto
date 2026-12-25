@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using PaperProto.Windows.Models;
@@ -90,23 +91,25 @@ public sealed class AutoWallpaperService : IDisposable
         {
             var s = _settings.Value;
             string orientation = s.AutoChange.Orientation;
+            var gallery = s.Gallery;
             bool useFavorites = s.RandomSource == "favorites";
 
-            PaperPhoto? photo = null;
-            for (int attempt = 0; attempt < 4; attempt++)
+            double screenAspect = 0;
+            if (orientation == "ultrawide" && System.Windows.Forms.Screen.PrimaryScreen is { } primary)
             {
-                var candidate = await _picker.PickAsync(orientation, useFavorites, ct).ConfigureAwait(false);
-                if (candidate == null) break;
-                photo = candidate;
-                if (!s.History.Contains(candidate.Id)) break;
+                var bounds = primary.Bounds;
+                screenAspect = (double)bounds.Width / bounds.Height;
             }
+
+            var photo = await _picker.PickAsync(gallery, orientation, useFavorites, ct, s.History, screenAspect).ConfigureAwait(false);
             if (photo == null)
             {
-                Failed?.Invoke(useFavorites ? "还没有收藏的壁纸，先去收藏几张吧" : "没有拿到随机壁纸，稍后再试");
+                Trace.WriteLine($"[岚屿] 跳过轮换 trigger={trigger} orientation={orientation} screen={screenAspect:F2} favorites={useFavorites}");
+                Failed?.Invoke(RandomPicker.EmptyMessage(orientation, useFavorites));
                 return null;
             }
 
-            await _wallpaper.SetWallpaperAsync(photo, ct).ConfigureAwait(false);
+            await _wallpaper.SetWallpaperAsync(photo, ct, orientation, gallery).ConfigureAwait(false);
 
             _settings.Update(st =>
             {

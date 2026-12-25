@@ -20,9 +20,8 @@ enum PaperAPIError: LocalizedError {
     }
 }
 
-/// 与 macOS 版 pap.er 相同的数据接口（GraphQL，主/备双线路）。
-/// 原型阶段直接复用其公开的只读查询；正式上架需替换为自有内容源。
-final class PaperAPI {
+/// 摄影图库的主备线路共用查询结构，栏目名和 ID 各自独立。
+actor PaperAPI {
     static let shared = PaperAPI()
 
     private let endpoints = [
@@ -70,7 +69,8 @@ final class PaperAPI {
     }
 
     private static func match(_ name: String, in lists: [PaperList]) -> String? {
-        lists.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.id
+        let alias = ["Discover": "Explore", "Latest": "Newest", "Portrait": "Vertical"][name]
+        return lists.first { $0.name.caseInsensitiveCompare(name) == .orderedSame || $0.name == alias }?.id
     }
 
     func photos(listID: String, after: String? = nil, filters: [String: String]? = nil) async throws -> PhotoPage {
@@ -142,11 +142,23 @@ final class PaperAPI {
     /// 依次尝试主服务器、备用服务器
     private func request<T: Decodable>(query: String, variables: [String: Any] = [:], as type: T.Type) async throws -> T {
         var lastError: Error = PaperAPIError.invalidURL
-        for endpoint in endpoints {
+        for (index, endpoint) in endpoints.enumerated() {
+            try Task.checkCancellation()
+            var variables = variables
+            // 主备图库的同一栏目使用不同编号，重试时要和线路一起切换。
+            if let id = variables["listId"] as? String {
+                let aliases = [PaperLists.discover: "2244936390884196352", PaperLists.latest: "2416408299759992832"]
+                if index == 1, let alternate = aliases[id] {
+                    variables["listId"] = alternate
+                } else if index == 0, let primary = aliases.first(where: { $0.value == id }) {
+                    variables["listId"] = primary.key
+                }
+            }
             do {
                 return try await request(endpoint: endpoint, query: query, variables: variables, as: type)
             } catch {
                 if Task.isCancelled { throw CancellationError() }
+                print("[岚屿] 摄影线路请求失败 \(error.localizedDescription)")
                 lastError = error
             }
         }
@@ -157,7 +169,7 @@ final class PaperAPI {
         var urlRequest = URLRequest(url: endpoint)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        urlRequest.setValue("PaperProto/0.1 (iOS)", forHTTPHeaderField: "User-Agent")
+        urlRequest.setValue("Lanyu-iOS/0.1", forHTTPHeaderField: "User-Agent")
         let body: [String: Any] = ["query": query, "variables": variables]
         urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
 

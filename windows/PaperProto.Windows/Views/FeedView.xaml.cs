@@ -1,25 +1,23 @@
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using PaperProto.Windows.Controls;
-using PaperProto.Windows.Models;
 using PaperProto.Windows.Services;
+using PaperProto.Windows.Models;
 using PaperProto.Windows.ViewModels;
 
 namespace PaperProto.Windows.Views;
 
-/// <summary>「壁纸」首页：Discover 栏目瀑布流 + 仅竖屏开关 + 随机 + 刷新换一批</summary>
 public partial class FeedView : UserControl
 {
     private readonly AppServices _services;
     private readonly FeedViewModel _vm;
     private bool _initialized;
     private bool _randomLoading;
+    private bool _syncingFilters;
 
     public bool HasLoadedOnce => _initialized;
 
@@ -28,15 +26,16 @@ public partial class FeedView : UserControl
         _services = services;
         InitializeComponent();
 
-        _vm = new FeedViewModel(services, PaperLists.DiscoverName, PaperLists.Discover, services.Settings.Value.PortraitOnly);
+        _vm = new FeedViewModel(services);
         _vm.PropertyChanged += OnVmPropertyChanged;
         _vm.ToastRequested += message => Host?.ShowToast(message, true);
         FeedItems.ItemsSource = _vm.Photos;
 
         _services.Library.Changed += OnLibraryChanged;
 
-        PortraitToggle.IsChecked = _vm.PortraitOnly;
-        AllDirections.IsChecked = !_vm.PortraitOnly;
+        foreach (RadioButton choice in FormatOptions.Children)
+            choice.IsChecked = (string)choice.Tag == _vm.Orientation;
+        ShowFilters(_vm.Gallery);
         UpdateState();
     }
 
@@ -78,14 +77,46 @@ public partial class FeedView : UserControl
 
     // MARK: - 顶部操作
 
-    private async void OnPortraitToggleClick(object sender, RoutedEventArgs e)
+    private async void OnFormatClick(object sender, RoutedEventArgs e)
     {
-        bool value = PortraitToggle.IsChecked == true;
-        if (_vm.PortraitOnly == value) return;
-        System.Diagnostics.Debug.WriteLine($"[岚屿] 发现页方向切换，portraitOnly={value}");
-        _services.Settings.Update(s => s.PortraitOnly = value);
+        string format = (string)((RadioButton)sender).Tag;
+        if (_vm.Orientation == format) return;
+        System.Diagnostics.Trace.WriteLine($"[岚屿] 发现页筛选 {format}");
         Scroller.ScrollToTop();
-        await _vm.SetPortraitOnlyAsync(value);
+        await _vm.SetFilterAsync(format, _vm.Gallery);
+    }
+
+    private void ShowFilters(GalleryFilter filter)
+    {
+        _syncingFilters = true;
+        SourceCombo.SelectedValue = filter.Source;
+        foreach (RadioButton item in TopicOptions.Children)
+            item.IsChecked = (string)item.Tag == filter.Topic;
+        HdToggle.IsChecked = filter.HighResolution;
+        LatestToggle.IsChecked = filter.Latest;
+        _syncingFilters = false;
+    }
+
+    private async void OnGalleryChanged(object sender, RoutedEventArgs e)
+    {
+        if (_syncingFilters || SourceCombo.SelectedValue is not string source) return;
+        var filter = _vm.Gallery;
+        if (sender is RadioButton item)
+        {
+            // 具体主题由 Wallhaven 检索，切换来源时同步清掉不适用的主题。
+            string topic = (string)item.Tag;
+            filter = filter with { Topic = topic, Source = topic.Length > 0 ? "wallhaven" : source };
+        }
+        else if (sender == SourceCombo)
+        {
+            filter = filter with { Source = source, Topic = "" };
+        }
+        filter = filter with { HighResolution = HdToggle.IsChecked == true, Latest = LatestToggle.IsChecked == true };
+        if (filter == _vm.Gallery) return;
+        ShowFilters(filter);
+        Scroller.ScrollToTop();
+        System.Diagnostics.Trace.WriteLine($"[岚屿] 图库筛选 {filter}");
+        await _vm.SetFilterAsync(_vm.Orientation, filter);
     }
 
     private async void OnRefreshClick(object sender, RoutedEventArgs e)
@@ -107,16 +138,18 @@ public partial class FeedView : UserControl
         RandomSpinner.Visibility = Visibility.Visible;
         try
         {
-            bool portraitOnly = _vm.PortraitOnly;
+            string orientation = _vm.Orientation;
+            var gallery = _vm.Gallery;
             bool useFavorites = _services.Settings.Value.RandomSource == "favorites";
-            var photo = await _services.RandomPicker.PickAsync(portraitOnly ? "portrait" : "any", useFavorites);
+            var photo = await _services.RandomPicker.PickAsync(gallery, orientation, useFavorites);
+            if (_vm.Orientation != orientation || _vm.Gallery != gallery) return;
             if (photo != null)
             {
                 Host?.ShowDetail(photo);
             }
             else
             {
-                Host?.ShowToast(useFavorites ? "还没有收藏的壁纸，先去收藏几张吧" : "没有拿到随机壁纸，稍后再试", true);
+                Host?.ShowToast(RandomPicker.EmptyMessage(orientation, useFavorites), true);
             }
         }
         catch (Exception ex)

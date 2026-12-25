@@ -6,7 +6,7 @@ public sealed class AppServices
     public SettingsService Settings { get; }
     public LibraryService Library { get; }
     public CacheLibraryService CacheLibrary { get; }
-    public PaperApi Api { get; }
+    public WallpaperApi Api { get; }
     public ImageLoader Images { get; }
     public WallpaperService Wallpaper { get; }
     public RandomPicker RandomPicker { get; }
@@ -26,7 +26,7 @@ public sealed class AppServices
 
         Library = new LibraryService(AppPaths.FavoritesFile);
         CacheLibrary = new CacheLibraryService(AppPaths.CachedFile);
-        Api = new PaperApi(AppPaths.ListsCacheFile);
+        Api = new WallpaperApi();
         Images = new ImageLoader();
         Wallpaper = new WallpaperService(Settings, CacheLibrary, Images);
         Theme = new ThemeService(Settings);

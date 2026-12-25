@@ -40,7 +40,7 @@ public sealed class PaperPhoto
 
     /// <summary>网格里展示用的比例，避免极端长图把单列撑得过高</summary>
     [JsonIgnore]
-    public double GridAspectRatio => Math.Min(Math.Max(AspectRatio, 0.62), 1.45);
+    public double GridAspectRatio => Math.Clamp(AspectRatio, 0.62, IsUltraWide ? 3.6 : 1.78);
 
     /// <summary>是否竖屏（高 &gt; 宽）</summary>
     [JsonIgnore]
@@ -49,6 +49,26 @@ public sealed class PaperPhoto
     /// <summary>是否横屏（宽 &gt; 高）</summary>
     [JsonIgnore]
     public bool IsLandscape => Width is > 0 && Height is > 0 && Width > Height;
+
+    // 用原图像素判定，兼容 2560×1080、3440×1440 等标为 21:9 的不同面板。
+    // 缺少尺寸时 AspectRatio 为 1，不能进入超宽屏轮换。
+    public const double UltraWideRatio = 2.3;
+
+    [JsonIgnore]
+    public bool IsUltraWide => AspectRatio >= UltraWideRatio;
+
+    // 将 21:9 和 32:9 分开匹配，避免填充桌面时裁掉近三分之一。
+    // 发现页不指定主屏，展示两类图片。自动轮换在超宽主屏上仅使用对应类别。
+    public static string UltraWideFamily(double aspect) => aspect >= 3 ? "32x9" : "21x9";
+
+    public bool Matches(string orientation, double screenAspect = 0) => orientation switch
+    {
+        "ultrawide" => IsUltraWide && (screenAspect < UltraWideRatio
+            || UltraWideFamily(AspectRatio) == UltraWideFamily(screenAspect)),
+        "landscape" => IsLandscape,
+        "portrait" => IsPortrait,
+        _ => true,
+    };
 
     [JsonIgnore]
     public string? ResolutionText => Width is > 0 && Height is > 0 ? $"{Width} × {Height}" : null;
@@ -103,32 +123,4 @@ public sealed class PaperPhoto
     }
 }
 
-public sealed class PaperList
-{
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string? Type { get; set; }
-    public string? Link { get; set; }
-    public int? Position { get; set; }
-    public string? Description { get; set; }
-}
-
-public sealed class PhotoPage
-{
-    public string? After { get; set; }
-    public string? Before { get; set; }
-    public string? ListId { get; set; }
-    public List<PaperPhoto> Entries { get; set; } = new();
-}
-
-/// <summary>pap.er 接口的栏目 ID（按名字解析失败时的兜底）</summary>
-public static class PaperLists
-{
-    public const string DiscoverName = "Discover";
-    public const string LatestName = "Latest";
-    public const string PortraitName = "Portrait";
-
-    public const string Discover = "37cbb42f-c0e0-4a62-8232-9c1bbdc757fe";
-    public const string Latest = "f91f9660-4168-4ca0-91dd-690e170a8b49";
-    public const string Portrait = "018a2304-9e21-444e-aeac-a28e590ad7c5";
-}
+public sealed record PhotoPage(List<PaperPhoto> Entries, int? NextPage);

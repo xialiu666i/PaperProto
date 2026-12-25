@@ -79,7 +79,7 @@ struct SettingsView: View {
                 }
             }
             .pickerStyle(.segmented)
-            Text("发现页和自动换壁纸共用此来源，图片方向可分别设置。")
+            Text("在线随机沿用发现页的图库和主题。收藏随机只筛比例和清晰度。")
                 .font(.footnote)
                 .foregroundStyle(Lanyu.muted)
         }
@@ -89,8 +89,12 @@ struct SettingsView: View {
 
     private var autoCard: some View {
         card("自动换壁纸", icon: "clock.arrow.circlepath") {
-            Toggle("仅竖屏", isOn: $settings.randomPortraitOnly)
-                .font(.subheadline.weight(.medium))
+            Picker("轮换比例", selection: $settings.autoFormat) {
+                ForEach(WallpaperFormat.allCases, id: \.self) { format in
+                    Text(format.rawValue).tag(format)
+                }
+            }
+            .font(.subheadline.weight(.medium))
 
             Button(action: addShortcut) {
                 Label("添加「岚屿 自动换壁纸」", systemImage: "plus")
@@ -226,25 +230,11 @@ struct SettingsView: View {
             divider
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("数据来源")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white)
-                Text("壁纸来自 pap.er 公开接口，版权归原作者所有，仅供个人学习使用。")
-                    .font(.system(size: 12))
+                Text("摄影与 Wallhaven")
+                    .font(.subheadline.weight(.medium))
+                Text("图片版权归原作者所有，可在详情页分享作品来源。")
+                    .font(.footnote)
                     .foregroundStyle(Lanyu.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            divider
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("服务线路")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white)
-                Text("主 api.paperapp.net · 备 paper.nsns.in（主线路失败时自动切换）")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Lanyu.muted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

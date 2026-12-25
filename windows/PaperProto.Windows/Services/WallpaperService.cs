@@ -35,7 +35,7 @@ public sealed class WallpaperService
     /// </summary>
     public async Task<string> EnsureOriginalAsync(PaperPhoto photo, CancellationToken ct = default)
     {
-        if (photo == null || string.IsNullOrEmpty(photo.Id)) throw new PaperApiException("无效的壁纸");
+        if (photo == null || string.IsNullOrEmpty(photo.Id)) throw new WallpaperException("无效的壁纸");
         string path = AppPaths.WallpaperPath(photo.Id);
         if (File.Exists(path) && new FileInfo(path).Length > 0)
         {
@@ -44,7 +44,7 @@ public sealed class WallpaperService
         }
 
         string? url = photo.FullUrl;
-        if (string.IsNullOrWhiteSpace(url)) throw new PaperApiException("无效的地址");
+        if (string.IsNullOrWhiteSpace(url)) throw new WallpaperException("无效的地址");
 
         await _ensureLock.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -56,7 +56,7 @@ public sealed class WallpaperService
             }
 
             byte[] bytes = await DownloadWithRetryAsync(url!, ct).ConfigureAwait(false);
-            if (bytes.Length == 0) throw new PaperApiException("图片下载失败：内容为空");
+            if (bytes.Length == 0) throw new WallpaperException("图片下载失败：内容为空");
             bytes = NormalizeToJpeg(bytes, url!);
 
             Directory.CreateDirectory(AppPaths.WallpapersDir);
@@ -92,7 +92,7 @@ public sealed class WallpaperService
                 try { await Task.Delay(600 * (attempt + 1), ct).ConfigureAwait(false); } catch { }
             }
         }
-        throw last ?? new PaperApiException("图片下载失败");
+        throw last ?? new WallpaperException("图片下载失败");
     }
 
     /// <summary>CDN 基本都是 jpg；遇到其它格式（png/webp 等）时用 WIC 转成 jpg 再落盘</summary>
@@ -120,7 +120,8 @@ public sealed class WallpaperService
     }
 
     /// <summary>把一张壁纸设为桌面壁纸（下载原图 → 设置填充方式 → 应用）</summary>
-    public async Task SetWallpaperAsync(PaperPhoto photo, CancellationToken ct = default)
+    public async Task SetWallpaperAsync(PaperPhoto photo, CancellationToken ct = default, string? expectedOrientation = null,
+        GalleryFilter? expectedGallery = null)
     {
         string path = await EnsureOriginalAsync(photo, ct).ConfigureAwait(false);
         bool multiMonitorSingle = _settings.Value.AutoChange.MultiMonitorSingle;
@@ -132,10 +133,17 @@ public sealed class WallpaperService
             for (int attempt = 0; attempt < 2 && !ok; attempt++)
             {
                 ct.ThrowIfCancellationRequested();
+                // 下载大图期间可能切换筛选。仅轮换任务校验最新设置，手动指定的图片不受限制。
+                if (expectedOrientation != null && (_settings.Value.AutoChange.Orientation != expectedOrientation
+                    || _settings.Value.Gallery != expectedGallery))
+                {
+                    System.Diagnostics.Trace.WriteLine("[岚屿] 轮换筛选已更改，放弃旧的下载结果");
+                    throw new OperationCanceledException();
+                }
                 ok = TryApplyWallpaper(path, multiMonitorSingle);
                 if (!ok) await Task.Delay(250, ct).ConfigureAwait(false);
             }
-            if (!ok) throw new PaperApiException("设置桌面壁纸失败，请稍后重试");
+            if (!ok) throw new WallpaperException("设置桌面壁纸失败，请稍后重试");
         }
         finally
         {

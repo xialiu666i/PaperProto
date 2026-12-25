@@ -21,7 +21,8 @@ public sealed class PhotoItem : INotifyPropertyChanged
     public double GridAspectRatio => Photo.GridAspectRatio;
     public string ColorHex => string.IsNullOrWhiteSpace(Photo.Color) ? "#242424" : Photo.Color!;
     public string? ResolutionLabel => Photo.ResolutionLabel;
-    public string CreatorText => Photo.CreatorText;
+    public string? RatioLabel => Photo.IsUltraWide ? PaperPhoto.UltraWideFamily(Photo.AspectRatio).Replace('x', ':') : null;
+    public string Caption => string.IsNullOrWhiteSpace(Photo.Creator) ? Photo.ResolutionText ?? Photo.TitleText : Photo.Creator;
 
     private BitmapSource? _thumb;
     public BitmapSource? Thumb

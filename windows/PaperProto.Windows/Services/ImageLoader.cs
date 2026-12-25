@@ -23,7 +23,7 @@ public sealed class ImageLoader
     {
         var handler = new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All };
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("PaperProto-Windows/0.1");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Lanyu-Windows/0.1");
     }
 
     // MARK: - 图片加载
@@ -37,6 +37,8 @@ public sealed class ImageLoader
     /// <summary>详情预览图（small，先显示，随后由原图替换）</summary>
     public Task<BitmapSource?> GetSmallAsync(PaperPhoto photo, CancellationToken ct = default)
     {
+        // 新图库的预览与缩略图共用同一文件，复用已解码的卡片图片。
+        if (photo.PreviewUrl == photo.ThumbUrl) return GetThumbAsync(photo, ct);
         return LoadAsync("small:" + photo.Id, AppPaths.SmallPath(photo.Id), photo.PreviewUrl, 1400, ct);
     }
 
@@ -123,16 +125,16 @@ public sealed class ImageLoader
         {
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                throw new PaperApiException($"图片下载失败（HTTP {(int)response.StatusCode}）");
+                throw new WallpaperException($"图片下载失败（HTTP {(int)response.StatusCode}）");
             return await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new PaperApiException("图片下载超时");
+            throw new WallpaperException("图片下载超时");
         }
         catch (HttpRequestException ex)
         {
-            throw new PaperApiException("图片下载失败：" + ex.Message);
+            throw new WallpaperException("图片下载失败：" + ex.Message);
         }
     }
 

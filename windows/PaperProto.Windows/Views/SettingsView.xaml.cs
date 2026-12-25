@@ -92,9 +92,8 @@ public partial class SettingsView : UserControl
             }
             IntervalCombo.SelectedIndex = idx;
 
-            OrientAny.IsChecked = s.AutoChange.Orientation == "any";
-            OrientLandscape.IsChecked = s.AutoChange.Orientation == "landscape";
-            OrientPortrait.IsChecked = s.AutoChange.Orientation == "portrait";
+            foreach (RadioButton choice in AutoFormats.Children)
+                choice.IsChecked = (string)choice.Tag == s.AutoChange.Orientation;
 
             MultiMonitorToggle.IsChecked = s.AutoChange.MultiMonitorSingle;
             AutoStartToggle.IsChecked = s.AutoStart;
@@ -201,9 +200,8 @@ public partial class SettingsView : UserControl
     private void OnOrientationChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        string orientation = OrientLandscape.IsChecked == true ? "landscape"
-            : OrientPortrait.IsChecked == true ? "portrait"
-            : "any";
+        string orientation = (string)((RadioButton)sender).Tag;
+        System.Diagnostics.Trace.WriteLine($"[岚屿] 自动轮换筛选 {orientation}");
         _services.Settings.Update(s => s.AutoChange.Orientation = orientation);
     }
 
@@ -236,7 +234,7 @@ public partial class SettingsView : UserControl
         if (!auto.Enabled)
         {
             AutoStatusTitle.Text = "自动换壁纸未开启";
-            AutoStatusText.Text = "打开上面的开关后，会按间隔在后台自动更换桌面壁纸";
+            AutoStatusText.Text = "开启后将按所选比例和间隔更换桌面。";
             return;
         }
         if (s.AutoChangePaused)
@@ -328,7 +326,7 @@ public partial class SettingsView : UserControl
     private void RefreshCacheDirUi()
     {
         string root = _services.CacheLocation.CurrentRoot;
-        CacheDirText.Text = root;
+        CacheDirText.Text = _services.CacheLocation.IsCustom ? root : "系统默认位置";
         CacheDirText.ToolTip = root;
         ResetCacheDirButton.Visibility = _services.CacheLocation.IsCustom ? Visibility.Visible : Visibility.Collapsed;
     }

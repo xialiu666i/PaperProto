@@ -15,7 +15,7 @@
     <Product>岚屿</Product>
     <AssemblyTitle>岚屿</AssemblyTitle>
     <Description>岚屿桌面壁纸</Description>
-    <Copyright>个人学习原型，非官方</Copyright>
+    <Copyright>岚屿</Copyright>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// App 设置（参考 macOS 版 pap.er 的「随机壁纸 / 壁纸库 / 关于」结构）
 @MainActor
 final class SettingsStore: ObservableObject {
     static let shared = SettingsStore()
@@ -18,18 +17,29 @@ final class SettingsStore: ObservableObject {
         didSet { UserDefaults.standard.set(randomSource.rawValue, forKey: Keys.randomSource) }
     }
 
-    /// 随机 / 自动换壁纸快捷指令是否只挑竖屏壁纸（默认开启）
-    @Published var randomPortraitOnly: Bool {
-        didSet { UserDefaults.standard.set(randomPortraitOnly, forKey: Keys.randomPortraitOnly) }
+    @Published var gallery: GalleryFilter {
+        didSet {
+            if let data = try? JSONEncoder().encode(gallery) {
+                UserDefaults.standard.set(data, forKey: Keys.gallery)
+                UserDefaults.standard.removeObject(forKey: "paper.home.startCursor")
+            }
+        }
     }
 
-    /// 壁纸页是否只显示竖屏壁纸（默认开启）
-    @Published var homePortraitOnly: Bool {
-        didSet { UserDefaults.standard.set(homePortraitOnly, forKey: Keys.homePortraitOnly) }
+    @Published var autoFormat: WallpaperFormat {
+        didSet { UserDefaults.standard.set(autoFormat.rawValue, forKey: Keys.autoFormat) }
+    }
+
+    var rotationFilter: GalleryFilter {
+        var filter = gallery
+        filter.format = autoFormat
+        return filter
     }
 
     private enum Keys {
         static let randomSource = "paper.settings.randomSource"
+        static let gallery = "lanyu.gallery"
+        static let autoFormat = "lanyu.autoFormat"
         static let randomPortraitOnly = "paper.settings.randomPortraitOnly"
         static let homePortraitOnly = "paper.settings.homePortraitOnly"
     }
@@ -38,15 +48,13 @@ final class SettingsStore: ObservableObject {
         let defaults = UserDefaults.standard
         let raw = defaults.string(forKey: Keys.randomSource) ?? RandomSource.online.rawValue
         randomSource = RandomSource(rawValue: raw) ?? .online
-        if defaults.object(forKey: Keys.randomPortraitOnly) == nil {
-            randomPortraitOnly = true
-        } else {
-            randomPortraitOnly = defaults.bool(forKey: Keys.randomPortraitOnly)
+        // 首次升级分别读取旧的浏览、自动更换偏好，兼容用户关闭「仅竖屏」的情况。
+        func legacyFormat(_ key: String) -> WallpaperFormat {
+            defaults.object(forKey: key) as? Bool == false ? .any : .portrait
         }
-        if defaults.object(forKey: Keys.homePortraitOnly) == nil {
-            homePortraitOnly = true
-        } else {
-            homePortraitOnly = defaults.bool(forKey: Keys.homePortraitOnly)
-        }
+        gallery = defaults.data(forKey: Keys.gallery).flatMap { try? JSONDecoder().decode(GalleryFilter.self, from: $0) }
+            ?? GalleryFilter(format: legacyFormat(Keys.homePortraitOnly))
+        autoFormat = WallpaperFormat(rawValue: defaults.string(forKey: Keys.autoFormat) ?? "")
+            ?? legacyFormat(Keys.randomPortraitOnly)
     }
 }

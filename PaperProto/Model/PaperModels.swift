@@ -44,7 +44,7 @@ struct PaperPhoto: Identifiable, Codable, Hashable {
         return "\(width) × \(height)"
     }
 
-    /// 分辨率分级（和 pap.er 一样在壁纸上显示 4K / 5K 角标）
+    /// 卡片和详情共用的分辨率分级
     enum ResolutionTier {
         case k4
         case k5
@@ -65,6 +65,8 @@ struct PaperPhoto: Identifiable, Codable, Hashable {
         if longest >= 3840 { return .k4 }
         return nil
     }
+
+    var galleryName: String { id.hasPrefix("wh-") ? "Wallhaven" : "摄影" }
 
     var titleText: String {
         if let heading, !heading.isEmpty { return heading }
@@ -101,7 +103,7 @@ struct PhotoPage {
     let after: String?
 }
 
-/// pap.er 接口的栏目 ID（按名字解析失败时的兜底）
+/// 摄影图库的备用栏目 ID
 enum PaperLists {
     static let discover = "37cbb42f-c0e0-4a62-8232-9c1bbdc757fe"
     static let latest = "f91f9660-4168-4ca0-91dd-690e170a8b49"

@@ -118,7 +118,8 @@ public partial class MainWindow : Window
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
         bool maximized = WindowState == WindowState.Maximized;
-        if (MaxGlyph != null) MaxGlyph.Text = maximized ? "\uE923" : "\uE922";
+        if (MaxGlyph != null) MaxGlyph.Visibility = maximized ? Visibility.Collapsed : Visibility.Visible;
+        if (RestoreGlyph != null) RestoreGlyph.Visibility = maximized ? Visibility.Visible : Visibility.Collapsed;
         if (MaxButton != null) MaxButton.ToolTip = maximized ? "还原" : "最大化";
     }
 
@@ -319,8 +320,8 @@ public partial class MainWindow : Window
             return;
         }
         ToastText.Text = message;
-        ToastIcon.Text = isError ? "\uE783" : "\uE73E";
-        ToastIcon.Foreground = isError ? System.Windows.Media.Brushes.Salmon : System.Windows.Media.Brushes.LightGreen;
+        ToastIcon.Data = (System.Windows.Media.Geometry)FindResource(isError ? "AlertShape" : "CheckShape");
+        ToastIcon.Stroke = isError ? System.Windows.Media.Brushes.Salmon : System.Windows.Media.Brushes.LightGreen;
         ToastBorder.BorderBrush = isError
             ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x66, 0xFF, 0x45, 0x3A))
             : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));

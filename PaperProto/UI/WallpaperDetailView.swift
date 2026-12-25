@@ -21,8 +21,7 @@ struct WallpaperDetailView: View {
     @State private var saveState: WallpaperSaveState = .idle
     @State private var saveError: String?
     @State private var showSavedToast = false
-    // 快捷指令按名称启动。已导入旧版的用户仍使用原名称，避免升级后需要重新配置墙纸。
-    @AppStorage("paper.shortcut.setImported") private var legacyShortcutImported = false
+    // 系统按名称运行快捷指令。只有旧版导入记录时，首次使用引导导入当前版本。
     @AppStorage("paper.shortcut.lanyuSetImported") private var setShortcutImported = false
     private let shortcutName = "岚屿 一键设壁纸"
 
@@ -209,9 +208,11 @@ struct WallpaperDetailView: View {
                     .lineLimit(1)
                 if let creator = photo.creator, !creator.isEmpty, photo.titleText != creator {
                     Text(creator)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .font(.caption)
+                        .foregroundStyle(Lanyu.muted)
                         .lineLimit(1)
+                } else if !photo.titleText.contains(photo.galleryName) {
+                    Text(photo.galleryName).font(.caption).foregroundStyle(Lanyu.muted)
                 }
             }
             Spacer(minLength: 8)
@@ -293,7 +294,7 @@ struct WallpaperDetailView: View {
 
     private func handleSetWallpaperTap() {
         Haptics.tap()
-        if setShortcutImported || legacyShortcutImported {
+        if setShortcutImported {
             runSetWallpaperShortcut()
         } else {
             activeSheet = .oneTap
@@ -326,12 +327,12 @@ struct WallpaperDetailView: View {
         guard let url = photo.fullURL ?? photo.previewURL else { return }
         var components = URLComponents(string: "shortcuts://run-shortcut")
         components?.queryItems = [
-            URLQueryItem(name: "name", value: setShortcutImported ? shortcutName : "pap.er 一键设壁纸"),
+            URLQueryItem(name: "name", value: shortcutName),
             URLQueryItem(name: "input", value: "text"),
             URLQueryItem(name: "text", value: url.absoluteString)
         ]
         if let runURL = components?.url {
-            print("[岚屿] 启动一键设壁纸，旧版指令=\(!setShortcutImported)")
+            print("[岚屿] 启动一键设壁纸")
             UIApplication.shared.open(runURL) { opened in
                 if !opened {
                     print("[岚屿] 系统未能打开快捷指令")

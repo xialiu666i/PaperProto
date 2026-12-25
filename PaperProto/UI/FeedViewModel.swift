@@ -2,130 +2,95 @@ import SwiftUI
 
 @MainActor
 final class FeedViewModel: ObservableObject {
-    let listName: String
-    let fallbackListID: String
-    /// 是否只展示竖屏壁纸（壁纸页的「仅竖屏」开关控制）
-    var portraitOnly: Bool
-
     @Published private(set) var photos: [PaperPhoto] = []
     @Published private(set) var columns: [[PaperPhoto]] = [[], []]
     @Published private(set) var isLoading = false
     @Published private(set) var isLoadingMore = false
     @Published private(set) var errorMessage: String?
 
-    private var listID: String
-    private var after: String?
-    private var didLoad = false
-    private var isFetchingMore = false
-    private var refreshGeneration = 0
-    /// 记住上一次刷新到的那一页，退出 App 再打开时接着显示那一批（而不是回到第一页）
+    private var filter: GalleryFilter?
+    private var nextPage: Int?
+    private var generation = 0
+    private var moreTask: Task<Void, Never>?
     private let startCursorKey = "paper.home.startCursor"
 
-    private var filters: [String: String]? {
-        portraitOnly ? ["orien": "portrait"] : nil
-    }
-
-    init(listName: String, fallbackListID: String, portraitOnly: Bool = true) {
-        self.listName = listName
-        self.fallbackListID = fallbackListID
-        self.portraitOnly = portraitOnly
-        self.listID = fallbackListID
-    }
-
-    func loadIfNeeded() async {
-        guard !didLoad else { return }
-        didLoad = true
+    func load(_ selection: GalleryFilter) async {
+        if filter == selection, !photos.isEmpty { return }
+        filter = selection
+        photos = []
+        columns = [[], []]
+        nextPage = nil
         let saved = UserDefaults.standard.string(forKey: startCursorKey)
-        await fetch(cursor: (saved?.isEmpty ?? true) ? nil : saved)
+        await fetch(page: max(Int(saved ?? "") ?? 1, 1))
     }
 
-    /// 切换「仅竖屏」后重新拉取当前栏目（筛选变了，页码重新从第一页开始）
-    func setPortraitOnly(_ value: Bool) async {
-        guard portraitOnly != value else { return }
-        portraitOnly = value
-        didLoad = true
-        UserDefaults.standard.removeObject(forKey: startCursorKey)
-        await fetch(cursor: nil)
-    }
-
-    /// 下拉刷新：随机挑一页，换一批壁纸（接口游标就是页码：after = "2" 表示第 2 页）
     func refresh() async {
-        didLoad = true
-        let page = Int.random(in: 1...24)
-        print("[PaperProto] refresh() triggered -> page \(page)")
-        await fetch(cursor: page <= 1 ? nil : String(page))
+        await fetch(page: Int.random(in: 1...24))
     }
 
-    private func fetch(cursor: String?) async {
-        refreshGeneration += 1
-        let generation = refreshGeneration
+    private func fetch(page: Int) async {
+        guard let filter else { return }
+        moreTask?.cancel()
+        generation += 1
+        let request = generation
         isLoading = true
+        isLoadingMore = false
         errorMessage = nil
-        print("[PaperProto] fetch start cursor=\(cursor ?? "nil") cancelled=\(Task.isCancelled)")
+        defer { if request == generation { isLoading = false } }
         do {
-            if let resolved = await PaperAPI.shared.listID(named: listName) {
-                listID = resolved
+            var start = page
+            var result = try await read(filter, page: start)
+            if result.entries.isEmpty && start > 1 {
+                start = 1
+                result = try await read(filter, page: start)
             }
-            let page = try await PaperAPI.shared.photos(listID: listID, after: cursor, filters: filters)
-            print("[PaperProto] fetch cursor=\(cursor ?? "nil") entries=\(page.entries.count) first=\(String(page.entries.first?.id.prefix(8) ?? "-"))")
-            guard generation == refreshGeneration else { return }
-            if page.entries.isEmpty, cursor != nil {
-                // 随机页超出范围：退回第一页
-                let first = try await PaperAPI.shared.photos(listID: listID, after: nil, filters: filters)
-                guard generation == refreshGeneration else { return }
-                photos = first.entries
-                columns = Masonry.split(photos)
-                after = first.after
-                UserDefaults.standard.removeObject(forKey: startCursorKey)
-            } else {
-                photos = page.entries
-                columns = Masonry.split(photos)
-                after = page.after
-                // 记住这一批是从哪一页拉到的，下次打开 App 直接回到同一批
-                if let cursor, !cursor.isEmpty {
-                    UserDefaults.standard.set(cursor, forKey: startCursorKey)
-                } else {
-                    UserDefaults.standard.removeObject(forKey: startCursorKey)
-                }
-            }
+            guard request == generation else { return }
+            photos = []
+            append(result)
+            if photos.isEmpty { errorMessage = "没有符合条件的壁纸，试试调整筛选" }
+            UserDefaults.standard.set(String(start), forKey: startCursorKey)
         } catch {
-            print("[PaperProto] fetch error: \(error) cancelled=\(Task.isCancelled)")
-            guard generation == refreshGeneration else { return }
+            guard request == generation, !Task.isCancelled else { return }
+            print("[岚屿] 图库加载失败 \(error.localizedDescription)")
             errorMessage = error.localizedDescription
-            didLoad = false
         }
-        if generation == refreshGeneration {
-            isLoading = false
+    }
+
+    /// 比例和清晰度在本地复核。连续空页限制请求次数，避免稀有组合无限翻页。
+    private func read(_ filter: GalleryFilter, page: Int) async throws -> PhotoPage {
+        var cursor = page
+        for attempt in 1...3 {
+            try Task.checkCancellation()
+            let result = try await Gallery.page(filter, number: cursor)
+            try Task.checkCancellation()
+            guard result.entries.isEmpty, attempt < 3, let next = result.after.flatMap(Int.init), next > cursor else {
+                return result
+            }
+            cursor = next
         }
+        return PhotoPage(entries: [], after: nil)
+    }
+
+    private func append(_ page: PhotoPage) {
+        var seen = Set(photos.map(\.id))
+        let fresh = page.entries.filter { seen.insert($0.id).inserted }
+        photos.append(contentsOf: fresh)
+        columns = Masonry.split(photos)
+        nextPage = fresh.isEmpty ? nil : page.after.flatMap(Int.init)
     }
 
     func loadMoreIfNeeded(current photo: PaperPhoto) {
-        guard photo.id == photos.last?.id else { return }
-        guard !isFetchingMore, !isLoading, let cursor = after, !cursor.isEmpty else { return }
-        isFetchingMore = true
+        guard photo.id == photos.last?.id, !isLoading, !isLoadingMore, let nextPage, let filter else { return }
         isLoadingMore = true
-        let generation = refreshGeneration
-        let currentFilters = filters
-        Task {
-            defer {
-                isFetchingMore = false
-                isLoadingMore = false
-            }
+        let request = generation
+        moreTask = Task {
+            defer { if request == generation { isLoadingMore = false } }
             do {
-                let page = try await PaperAPI.shared.photos(listID: listID, after: cursor, filters: currentFilters)
-                guard generation == refreshGeneration else { return }
-                let existing = Set(photos.map(\.id))
-                let fresh = page.entries.filter { !existing.contains($0.id) }
-                photos.append(contentsOf: fresh)
-                columns = Masonry.split(photos)
-                // 没有新内容或游标没前进时停止翻页，避免反复请求
-                if fresh.isEmpty || page.after == cursor {
-                    after = nil
-                } else {
-                    after = page.after
-                }
+                let result = try await read(filter, page: nextPage)
+                guard request == generation else { return }
+                append(result)
             } catch {
-                // 加载更多失败不打断浏览，下次滚动到底部会再试
+                if !Task.isCancelled { print("[岚屿] 翻页失败 \(error.localizedDescription)") }
             }
         }
     }

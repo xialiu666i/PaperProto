@@ -55,21 +55,21 @@
             <StackPanel MaxWidth="880" Margin="26,10,26,40" HorizontalAlignment="Stretch">
                 <TextBlock Text="设置" Style="{StaticResource PageTitle}" Margin="0,0,0,20"/>
 
-                <!-- ============ 随机壁纸 ============ -->
-                <TextBlock Text="随机来源" Style="{StaticResource SectionLabel}"/>
                 <Border Style="{StaticResource SettingsCard}">
-                    <StackPanel>
-                        <Border Background="#4D000000" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="19" Padding="4">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Right" Style="{StaticResource SegmentTrack}" Margin="16,0,0,0">
                             <UniformGrid Rows="1">
                                 <RadioButton x:Name="SourceOnline" Style="{StaticResource SegmentRadio}" GroupName="RandomSource"
-                                             Content="在线随机" Checked="OnRandomSourceChanged"/>
+                                             Content="在线图库" Checked="OnRandomSourceChanged"/>
                                 <RadioButton x:Name="SourceFavorites" Style="{StaticResource SegmentRadio}" GroupName="RandomSource"
                                              Content="我的收藏" Checked="OnRandomSourceChanged"/>
                             </UniformGrid>
                         </Border>
-                        <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,12,0,0"
-                                   Text="发现页、托盘和自动换壁纸共用此来源。发现页单独筛选方向。"/>
-                    </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="随机来源" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Text="在线轮换沿用发现页的图库、主题和清晰度。收藏只筛比例和清晰度。" Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
                 </Border>
 
                 <!-- ============ 自动换壁纸 ============ -->
@@ -83,7 +83,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="开启自动换壁纸" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="按设定的间隔在后台自动随机更换桌面壁纸；关闭主窗口后会最小化到托盘继续运行" Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"/>
+                                <TextBlock Text="关闭窗口后，岚屿会在托盘中继续轮换。" Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"/>
                             </StackPanel>
                             <ToggleButton x:Name="AutoEnabledToggle" Grid.Column="1" Style="{StaticResource PaperToggle}"
                                           VerticalAlignment="Center" Margin="16,0,0,0" Click="OnAutoEnabledClick"/>
@@ -98,7 +98,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="更换间隔" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="两次自动更换之间的时间间隔" Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"/>
+                                <TextBlock Text="使用托盘或下方「立即换一张」也会重置计时。" Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"/>
                             </StackPanel>
                             <ComboBox x:Name="IntervalCombo" Grid.Column="1" Style="{StaticResource DarkComboBox}"
                                       VerticalAlignment="Center" Margin="16,0,0,0" SelectionChanged="OnIntervalChanged"/>
@@ -112,19 +112,21 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="壁纸方向" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="自动换壁纸（以及托盘「立即换一张」）挑选壁纸的方向" Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"/>
+                                <TextBlock Text="轮换比例" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="按主屏匹配 21:9 或 32:9，缺图时保留当前桌面。"
+                                           Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>
                             </StackPanel>
-                            <Border Grid.Column="1" Background="#4D000000" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="19"
-                                    Padding="4" VerticalAlignment="Center" Margin="16,0,0,0">
-                                <UniformGrid Rows="1">
-                                    <RadioButton x:Name="OrientAny" Style="{StaticResource SegmentRadio}" GroupName="Orientation"
+                            <Border Grid.Column="1" Style="{StaticResource SegmentTrack}" Margin="16,0,0,0">
+                                <StackPanel x:Name="AutoFormats" Orientation="Horizontal">
+                                    <RadioButton Tag="any" Style="{StaticResource SegmentRadio}" GroupName="AutoFormat"
                                                  Content="不限" Checked="OnOrientationChanged"/>
-                                    <RadioButton x:Name="OrientLandscape" Style="{StaticResource SegmentRadio}" GroupName="Orientation"
-                                                 Content="仅横屏" Checked="OnOrientationChanged"/>
-                                    <RadioButton x:Name="OrientPortrait" Style="{StaticResource SegmentRadio}" GroupName="Orientation"
-                                                 Content="仅竖屏" Checked="OnOrientationChanged"/>
-                                </UniformGrid>
+                                    <RadioButton Tag="landscape" Style="{StaticResource SegmentRadio}" GroupName="AutoFormat"
+                                                 Content="横屏" Checked="OnOrientationChanged"/>
+                                    <RadioButton Tag="portrait" Style="{StaticResource SegmentRadio}" GroupName="AutoFormat"
+                                                 Content="竖屏" Checked="OnOrientationChanged"/>
+                                    <RadioButton Tag="ultrawide" Style="{StaticResource SegmentRadio}" GroupName="AutoFormat"
+                                                 Content="超宽屏" Checked="OnOrientationChanged"/>
+                                </StackPanel>
                             </Border>
                         </Grid>
 
@@ -136,7 +138,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="多屏：所有显示器显示同一张" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="多屏同步" Style="{StaticResource CardTitle}"/>
                                 <TextBlock Text="在所有显示器上居中铺满同一张图片，关闭后使用系统默认方式。" Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"/>
                             </StackPanel>
                             <ToggleButton x:Name="MultiMonitorToggle" Grid.Column="1" Style="{StaticResource PaperToggle}"
@@ -152,7 +154,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="开机自启" Style="{StaticResource CardTitle}"/>
-                                <TextBlock Text="登录 Windows 后自动启动并驻留在托盘（写入当前用户的启动项）" Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"/>
+                                <TextBlock Text="登录 Windows 后自动启动岚屿。" Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"/>
                             </StackPanel>
                             <ToggleButton x:Name="AutoStartToggle" Grid.Column="1" Style="{StaticResource PaperToggle}"
                                           VerticalAlignment="Center" Margin="16,0,0,0" Click="OnAutoStartClick"/>
@@ -173,7 +175,7 @@
                                     VerticalAlignment="Center" Margin="16,0,0,0" Click="OnChangeNowClick" ToolTip="立即随机换一张桌面壁纸">
                                 <Grid>
                                     <StackPanel x:Name="ChangeNowContent" Orientation="Horizontal">
-                                        <TextBlock Text="&#xE8B1;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
+                                        <Path Style="{StaticResource LineIcon}" Data="{StaticResource ShuffleShape}" Width="14" Height="14"/>
                                         <TextBlock Text="立即换一张" Margin="6,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <controls:Spinner x:Name="ChangeNowSpinner" Width="16" Height="16" Foreground="{DynamicResource AccentForegroundBrush}" Visibility="Collapsed"/>
@@ -201,7 +203,7 @@
                                 <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AccentBrush}"
                                         BorderBrush="#33FFFFFF" BorderThickness="1" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="AccentHexText" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="#99FFFFFF"
-                                           VerticalAlignment="Center" Margin="8,0,10,0" Text="#FFFFFF"/>
+                                           VerticalAlignment="Center" Margin="8,0,10,0" Text="#D6FF29"/>
                                 <Button Style="{StaticResource SmallSecondaryPill}" Content="重新提取" Click="OnReextractAccentClick"
                                         ToolTip="重新从当前桌面壁纸提取主题色"/>
                             </StackPanel>
@@ -249,8 +251,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="已缓存图片" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="CachedCountText" Grid.Column="1" Style="{StaticResource CardValue}" Text="0 张" Margin="0,0,6,0"/>
-                                <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="10"
-                                           Foreground="#59FFFFFF" VerticalAlignment="Center"/>
+                                <Path Grid.Column="2" Data="M0,0 L4,4 L0,8" Stroke="#AAFFFFFF" StrokeThickness="1.5" VerticalAlignment="Center" Margin="12,0,0,0"/>
                             </Grid>
                         </Button>
 
@@ -288,7 +289,7 @@
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button x:Name="ResetCacheDirButton" Style="{StaticResource SmallSecondaryPill}" Content="恢复默认"
                                         Margin="0,0,8,0" Click="OnResetCacheDirClick" Visibility="Collapsed"
-                                        ToolTip="改回默认的 %LOCALAPPDATA%\PaperProto"/>
+                                        ToolTip="恢复应用默认缓存位置"/>
                                 <Button x:Name="ChangeCacheDirButton" Style="{StaticResource SmallSecondaryPill}" Content="更改…"
                                         Click="OnChangeCacheDirClick" ToolTip="选择新的缓存文件夹"/>
                             </StackPanel>
@@ -302,43 +303,16 @@
                     </StackPanel>
                 </Border>
 
-                <!-- ============ 关于 ============ -->
-                <TextBlock Text="关于岚屿" Style="{StaticResource SectionLabel}" Margin="6,22,0,8"/>
-                <Border Style="{StaticResource SettingsCard}">
-                    <StackPanel>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="版本" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="AppVersionText" Grid.Column="1" Style="{StaticResource CardValue}" Text="0.1.0 (Windows)"/>
-                        </Grid>
-
-                        <Border Style="{StaticResource RowDivider}"/>
-
-                        <StackPanel>
-                            <TextBlock Text="数据来源" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"
-                                       Text="壁纸来自 pap.er 公开接口，版权归原作者所有。"/>
+                <Border Style="{StaticResource SettingsCard}" Margin="0,24,0,0">
+                    <DockPanel>
+                        <Image Source="/Assets/appicon.png" Width="42" Height="42" Margin="0,0,14,0"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock x:Name="AppVersionText" DockPanel.Dock="Right" Style="{StaticResource CardValue}" Text="0.1.0 · Windows"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="岚屿" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Text="精选摄影与 Wallhaven 提供图片，版权归原作者所有。" Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>
                         </StackPanel>
-
-                        <Border Style="{StaticResource RowDivider}"/>
-
-                        <StackPanel>
-                            <TextBlock Text="服务线路" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"
-                                       Text="主 api.paperapp.net · 备 paper.nsns.in（主线路失败或超时时自动切换）"/>
-                        </StackPanel>
-
-                        <Border Style="{StaticResource RowDivider}"/>
-
-                        <StackPanel>
-                            <TextBlock Text="声明" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,4,0,0" LineHeight="19"
-                                       Text="岚屿为非官方个人学习项目，仅供自用。公开发布前需取得内容授权。"/>
-                        </StackPanel>
-                    </StackPanel>
+                    </DockPanel>
                 </Border>
             </StackPanel>
         </ScrollViewer>

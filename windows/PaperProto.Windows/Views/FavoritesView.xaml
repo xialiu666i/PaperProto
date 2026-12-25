@@ -40,7 +40,7 @@
 
             <!-- 空态 -->
             <StackPanel x:Name="EmptyPanel" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="32,140,32,0" Visibility="Collapsed">
-                <TextBlock Text="&#xEB51;" FontFamily="{StaticResource IconFont}" FontSize="40" Foreground="{StaticResource BrandBrush}" HorizontalAlignment="Center"/>
+                <Path Style="{StaticResource LineIcon}" Data="{StaticResource HeartShape}" Width="36" Height="36" Stroke="{StaticResource BrandBrush}" StrokeThickness="2" HorizontalAlignment="Center"/>
                 <TextBlock Text="还没有收藏的壁纸" FontSize="16" FontWeight="SemiBold" Foreground="#D9FFFFFF" HorizontalAlignment="Center" Margin="0,16,0,0"/>
                 <TextBlock Text="点击壁纸右上角的心形，把喜欢的照片留在这里。" FontSize="12" Foreground="#80FFFFFF"
                            TextAlignment="Center" TextWrapping="Wrap" MaxWidth="340" Margin="0,8,0,0" LineHeight="19"/>

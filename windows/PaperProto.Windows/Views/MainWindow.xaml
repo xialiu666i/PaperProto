@@ -20,27 +20,32 @@
         <Style x:Key="NavRadio" TargetType="RadioButton">
             <Setter Property="Foreground" Value="#B3FFFFFF"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
-            <Setter Property="Height" Value="48"/>
+            <Setter Property="Height" Value="44"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="12" Padding="12,0">
-                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Bd" Background="Transparent" CornerRadius="11" Padding="16,0">
+                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                            </Border>
+                            <Border x:Name="Marker" Width="3" Height="18" CornerRadius="2" HorizontalAlignment="Left"
+                                    Background="{DynamicResource AccentBrush}" Visibility="Collapsed"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
-                                <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsMouseOver" Value="True"/>
                                     <Condition Property="IsChecked" Value="False"/>
                                 </MultiTrigger.Conditions>
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#10FFFFFF"/>
                             </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -100,9 +105,9 @@
         </Style>
     </Window.Resources>
 
-    <Grid x:Name="RootGrid">
+    <Grid x:Name="RootGrid" Background="{StaticResource BgBrush}" TextElement.Foreground="White" TextElement.FontFamily="{StaticResource UiFont}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="192"/>
+            <ColumnDefinition Width="180"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
@@ -114,7 +119,7 @@
         <Border Grid.Column="0" Grid.RowSpan="2" Background="{StaticResource SidebarBrush}" BorderBrush="#10FFFFFF" BorderThickness="0,0,1,0">
             <Grid>
                 <!-- 主题色氛围光：跟随当前桌面壁纸的主色 -->
-                <Rectangle Opacity="0.44" Height="300" VerticalAlignment="Top" Fill="{DynamicResource AccentGlowBrush}" IsHitTestVisible="False"/>
+                <Rectangle Opacity="0.34" Height="260" VerticalAlignment="Top" Fill="{DynamicResource AccentGlowBrush}" IsHitTestVisible="False"/>
             </Grid>
         </Border>
 
@@ -131,21 +136,24 @@
         <!-- ============ 标题栏右侧：自绘窗口按钮 ============ -->
         <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
             <Button x:Name="MinButton" Style="{StaticResource CaptionButton}" Click="OnMinimizeClick" ToolTip="最小化">
-                <TextBlock Text="&#xE921;" FontFamily="{StaticResource IconFont}" FontSize="10"/>
+                <Path Data="M0,0 H10" Stroke="White" StrokeThickness="1"/>
             </Button>
             <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Click="OnMaximizeClick" ToolTip="最大化 / 还原">
-                <TextBlock x:Name="MaxGlyph" Text="&#xE922;" FontFamily="{StaticResource IconFont}" FontSize="10"/>
+                <Grid>
+                    <Rectangle x:Name="MaxGlyph" Width="10" Height="10" Stroke="White"/>
+                    <Path x:Name="RestoreGlyph" Data="M0,2 H8 V10 H0 Z M2,2 V0 H10 V8 H8" Stroke="White" Visibility="Collapsed"/>
+                </Grid>
             </Button>
             <Button x:Name="CloseButton" Style="{StaticResource CaptionCloseButton}" Click="OnCloseClick" ToolTip="关闭（最小化到托盘）">
-                <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" FontSize="10"/>
+                <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="White"/>
             </Button>
         </StackPanel>
 
         <!-- ============ 侧栏导航（标题栏下方） ============ -->
-        <DockPanel Grid.Row="1" Grid.Column="0" Margin="14,54,14,16">
+        <DockPanel Grid.Row="1" Grid.Column="0" Margin="14,70,14,16">
             <RadioButton x:Name="NavSettings" DockPanel.Dock="Bottom" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="settings" Checked="OnNavChecked">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                    <Path Style="{StaticResource LineIcon}" Data="M1,5 H5 M11,5 H23 M1,18 H13 M19,18 H23 M5,5 A3,3 0 1 1 11,5 A3,3 0 1 1 5,5 M13,18 A3,3 0 1 1 19,18 A3,3 0 1 1 13,18" Margin="0,0,12,0"/>
                     <TextBlock Text="设置" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </StackPanel>
             </RadioButton>
@@ -153,19 +161,19 @@
             <StackPanel>
                 <RadioButton x:Name="NavFeed" Style="{StaticResource NavRadio}" GroupName="Nav" IsChecked="True" Tag="feed" Checked="OnNavChecked">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xECA5;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                        <Path Style="{StaticResource LineIcon}" Data="M1,1 H9 V9 H1 Z M14,1 H22 V9 H14 Z M1,14 H9 V22 H1 Z M14,14 H22 V22 H14 Z" Margin="0,0,12,0"/>
                         <TextBlock Text="发现" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </RadioButton>
                 <RadioButton x:Name="NavFavorites" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="favorites" Checked="OnNavChecked">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xEB51;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                        <Path Style="{StaticResource LineIcon}" Data="{StaticResource HeartShape}" Margin="0,0,12,0"/>
                         <TextBlock Text="我的收藏" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </RadioButton>
                 <RadioButton x:Name="NavCached" Style="{StaticResource NavRadio}" GroupName="Nav" Tag="cached" Checked="OnNavChecked">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource IconFont}" FontSize="16" VerticalAlignment="Center" Width="26"/>
+                        <Path Style="{StaticResource LineIcon}" Data="{StaticResource SaveShape}" Margin="0,0,12,0"/>
                         <TextBlock Text="已缓存图片" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </StackPanel>
                 </RadioButton>
@@ -187,7 +195,7 @@
                     <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.45" Color="Black"/>
                 </Border.Effect>
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="ToastIcon" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                    <Path x:Name="ToastIcon" Style="{StaticResource LineIcon}"/>
                     <TextBlock x:Name="ToastText" FontSize="13" Foreground="White" Margin="8,0,0,0" VerticalAlignment="Center"
                                MaxWidth="560" TextWrapping="Wrap"/>
                 </StackPanel>

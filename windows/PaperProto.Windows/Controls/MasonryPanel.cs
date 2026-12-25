@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using PaperProto.Windows.Models;
 
 namespace PaperProto.Windows.Controls;
 
@@ -59,7 +60,10 @@ public sealed class MasonryPanel : Panel
         if (count == 0) return new Size(width, 0);
 
         double spacing = Math.Max(0, Spacing);
-        int columns = (int)((width + spacing) / (Math.Max(80, MinColumnWidth) + spacing));
+        // 整页为超宽图时减少列数，给 32:9 卡片的预览和操作按钮留足高度。
+        bool panoramic = InternalChildren.Cast<UIElement>().All(child => GetAspectRatio(child) >= PaperPhoto.UltraWideRatio);
+        double minimum = Math.Max(panoramic ? 390 : 80, MinColumnWidth);
+        int columns = (int)((width + spacing) / (minimum + spacing));
         columns = Math.Clamp(columns, 1, Math.Max(1, Math.Min(MaxColumns, count)));
         double columnWidth = (width - spacing * (columns - 1)) / columns;
 
@@ -69,7 +73,7 @@ public sealed class MasonryPanel : Panel
             var child = InternalChildren[i];
             double aspect = GetAspectRatio(child);
             if (double.IsNaN(aspect) || aspect <= 0) aspect = 1;
-            aspect = Math.Clamp(aspect, 0.45, 2.2);
+            aspect = Math.Clamp(aspect, 0.45, 3.6);
 
             // 放进当前最矮的一列（相同时取靠左的列）
             int target = 0;
@@ -80,7 +84,7 @@ public sealed class MasonryPanel : Panel
 
             double x = target * (columnWidth + spacing);
             double y = heights[target];
-            double height = Math.Round(columnWidth / aspect);
+            double height = Math.Max(96, Math.Round(columnWidth / aspect));
             var rect = new Rect(x, y, columnWidth, height);
             _rects.Add(rect);
             child.Measure(new Size(columnWidth, height));

@@ -1,31 +1,28 @@
 import Foundation
 
-/// 随机挑一张壁纸（App 内骰子按钮与快捷指令动作共用）
+/// 发现页和快捷指令共用候选规则。收藏没有完整的主题标签，只按原图比例和清晰度筛选。
 enum RandomPicker {
-    /// - Parameters:
-    ///   - portraitOnly: 是否只挑竖屏壁纸
-    ///   - useFavorites: true 从「我的收藏」里挑，false 从在线栏目随机
-    static func pick(portraitOnly: Bool, useFavorites: Bool) async throws -> PaperPhoto? {
-        if useFavorites {
-            let favorites = await MainActor.run { LibraryStore.shared.favorites }
-            guard !favorites.isEmpty else { return nil }
-            let portrait = favorites.filter(\.isPortrait)
-            let pool = (portraitOnly && !portrait.isEmpty) ? portrait : favorites
-            return pool.randomElement()
-        }
-
-        if portraitOnly {
-            // 在线随机接口不支持按方向筛选：多取一批再挑竖屏的
-            let batch = try await PaperAPI.shared.randomPhotos(count: 12)
-            if let portrait = batch.first(where: \.isPortrait) {
-                return portrait
+    static func pick(filter: GalleryFilter, useFavorites: Bool) async throws -> PaperPhoto? {
+        if !useFavorites {
+            do {
+                let page = try await Gallery.page(filter, number: 1, random: true)
+                if let photo = page.entries.randomElement() { return photo }
+                if filter.source == .photography {
+                    let fallback = try await Gallery.page(filter, number: Int.random(in: 1...8))
+                    return fallback.entries.randomElement()
+                }
+                return nil
+            } catch {
+                try Task.checkCancellation()
+                // 主题搜索失败时不能用无标签的收藏冒充匹配结果。
+                guard filter.topic == .all else { throw error }
+                print("[岚屿] 在线随机失败，尝试匹配的收藏 \(error.localizedDescription)")
+                let favorites = await MainActor.run { LibraryStore.shared.favorites }
+                guard let photo = favorites.filter(filter.matches).randomElement() else { throw error }
+                return photo
             }
-            // 一批里没有竖屏的，退回「竖屏」栏目随机取一张
-            let page = try await PaperAPI.shared.photos(listID: PaperLists.portrait, filters: ["orien": "portrait"])
-            return page.entries.randomElement()
         }
-
-        let batch = try await PaperAPI.shared.randomPhotos(count: 1)
-        return batch.first
+        let favorites = await MainActor.run { LibraryStore.shared.favorites }
+        return favorites.filter(filter.matches).randomElement()
     }
 }

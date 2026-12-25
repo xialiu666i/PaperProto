@@ -104,7 +104,9 @@ public partial class DetailView : UserControl
 
         string? resolution = photo.ResolutionText;
         ResolutionBorder.Visibility = resolution != null ? Visibility.Visible : Visibility.Collapsed;
-        ResolutionText.Text = resolution ?? "";
+        ResolutionText.Text = photo.IsUltraWide
+            ? $"{resolution}  ·  {PaperPhoto.UltraWideFamily(photo.AspectRatio).Replace('x', ':')}"
+            : resolution ?? "";
 
         LinkButton.Visibility = photo.LinkUrl != null ? Visibility.Visible : Visibility.Collapsed;
         PrevButton.Visibility = NextButton.Visibility = _siblings.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -172,14 +174,14 @@ public partial class DetailView : UserControl
     {
         if (_photo == null) return;
         bool favorite = _services.Library.IsFavorite(_photo.Id);
-        FavGlyph.Text = favorite ? "\uEB52" : "\uEB51";
-        FavGlyph.Foreground = favorite ? (Brush)FindResource("HeartRedBrush") : Brushes.White;
+        FavGlyph.Stroke = favorite ? (Brush)FindResource("HeartRedBrush") : Brushes.White;
+        FavGlyph.Fill = favorite ? FavGlyph.Stroke : Brushes.Transparent;
     }
 
     private void ResetSaveUi()
     {
         SaveLabel.Text = "保存到本地";
-        SaveIcon.Text = "\uE896";
+        SaveIcon.Data = (Geometry)FindResource("SaveShape");
         SaveButton.IsEnabled = true;
         _isSaving = false;
     }
@@ -256,14 +258,14 @@ public partial class DetailView : UserControl
         _isSaving = true;
         SaveButton.IsEnabled = false;
         SaveLabel.Text = "保存中…";
-        SaveIcon.Text = "\uE896";
+        SaveIcon.Data = (Geometry)FindResource("SaveShape");
         var photo = _photo;
         string dest = dialog.FileName;
         try
         {
             await _services.Wallpaper.SaveToFileAsync(photo, dest);
             SaveLabel.Text = "已保存";
-            SaveIcon.Text = "\uE73E";
+            SaveIcon.Data = (Geometry)FindResource("CheckShape");
             _host.ShowToast("已保存到 " + dest);
         }
         catch (Exception ex)

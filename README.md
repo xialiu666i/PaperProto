@@ -2,48 +2,42 @@
 
 <img src="windows/PaperProto.Windows/Assets/appicon.png" alt="岚屿图标" width="80">
 
-岚屿是一款用于浏览、收藏和更换壁纸的个人应用。iOS 版采用 SwiftUI，Windows 版采用 WPF 和 .NET 8。两端都使用 pap.er 的公开 GraphQL 接口。
+岚屿是一款用于浏览、收藏和更换壁纸的个人应用。iOS 版采用 SwiftUI，Windows 版采用 WPF 和 .NET 8。两端都可浏览摄影和 Wallhaven 图库。
+
+## 图库和筛选
+
+- **综合图库**交替展示精选摄影和 Wallhaven。单个图库暂时不可用时，仍可浏览另一图库。
+- **主题**提供自然、城市、海洋、星空、动物、极简和动漫。选择具体主题时切换到 Wallhaven，切回摄影或综合图库会清除主题条件。
+- **4K+** 按原图长边至少 3840 像素筛选。打开「最新」按发布时间浏览，关闭后恢复推荐。
+- **自动换图**沿用发现页的图库、主题和清晰度，轮换比例单独设置。选择收藏作为随机来源时，按比例和清晰度匹配。
 
 ## 下载与运行
 
-- **iOS**：[Releases](https://github.com/xialiu666i/PaperProto/releases/latest) 提供未签名 IPA（`PaperProto-0.1.0.ipa`），用 AltStore / SideStore / Sideloadly 等工具以你自己的 Apple ID 重签安装，或按下方说明用 Xcode 自行构建。
+- **iOS**：[Releases](https://github.com/xialiu666i/PaperProto/releases/latest) 提供历史版本的未签名 IPA，用 AltStore / SideStore / Sideloadly 等工具以你自己的 Apple ID 重签安装，或按下方说明用 Xcode 自行构建。
 - **Windows**：运行 `windows\PaperProto.Windows`（`dotnet run -c Release`），或用 `powershell -ExecutionPolicy Bypass -File windows\publish.ps1` 发布单文件 `岚屿.exe`（自包含 .NET 运行时，无需另装 SDK）。详见 [`windows/README.md`](windows/README.md)。
 
-## 截图
+## 界面预览
 
 ### Windows
 
-| 发现（全部 / 仅竖屏 · 随机一张 / 换一批） | 详情页（保存到本地 / 设为桌面壁纸） |
+以下为 CrossOver 环境中的 WPF 离屏渲染，使用 Wallhaven 的示例壁纸。
+
+| 发现（自然 · 超宽屏 · 4K+） | 详情页（保存到本地 / 设为桌面壁纸） |
 |---|---|
 | ![](windows/Screenshots/01-feed.jpg) | ![](windows/Screenshots/02-detail.jpg) |
-| **设置页（随机来源 · 自动换壁纸）** | **外观（主题色跟随壁纸 · 同步 Windows 主题色）· 壁纸库 / 缓存位置** |
+| **设置（超宽屏自动轮换）** | **外观（主题色跟随壁纸 · 同步 Windows 主题色）· 壁纸库 / 缓存位置** |
 | ![](windows/Screenshots/03-settings.jpg) | ![](windows/Screenshots/04-appearance-cache.jpg) |
-
-<details>
-<summary>旧版截图（改名前）</summary>
-
-### iOS
-
-| 壁纸首页（4K/5K 角标 · 仅竖屏） | 详情页（一键设为壁纸） | 锁屏预览 |
-|---|---|---|
-| ![](Screenshots/preview/01-feed.jpg) | ![](Screenshots/preview/10-detail-button.jpg) | ![](Screenshots/preview/03-lock-preview.jpg) |
-| **桌面预览** | **设置页（自动换壁纸）** | **已缓存图片** |
-| ![](Screenshots/preview/04-home-preview.jpg) | ![](Screenshots/preview/07-settings.jpg) | ![](Screenshots/preview/09-cached-images.jpg) |
-| **一键设为壁纸引导** | **设为壁纸说明** | **桌面图标** |
-| ![](Screenshots/preview/08-onetap-guide.jpg) | ![](Screenshots/preview/05-set-wallpaper-guide.jpg) | ![](Screenshots/preview/06-home-icon-name.jpg) |
-
-</details>
 
 ## iOS 版功能
 
-- **发现页**提供「全部 / 仅竖屏」筛选，默认仅竖屏。下拉刷新会随机换一批，重启后保留上次起始页。切换方向后回到第一页，滚动到底部自动翻页。
+- **发现页**提供全部方向、竖屏、横屏和超宽屏，默认竖屏。下拉刷新会随机换一批，重启后保留上次起始页。切换方向后回到第一页，滚动到底部自动翻页。
 - **分辨率角标**按长边标注。3840–5119 像素显示白色 4K，5120 像素及以上显示青柠色 5K。详情页显示精确分辨率。
 - **随机一张**根据设置里的随机来源和发现页的方向打开预览。
 - **设置页**：
   - 随机壁纸：随机来源（在线随机 / 我的收藏）
-  - 自动换壁纸：仅竖屏（只控制「岚屿 自动换壁纸」快捷指令）；「添加『岚屿 自动换壁纸』」把内置的已签名快捷指令交给快捷指令 App 导入；「如何定时更换？」4 步引导（教用户去快捷指令里手动加「特定时间」触发条件）
+  - 自动换壁纸：独立设置轮换比例；「添加『岚屿 自动换壁纸』」把内置的已签名快捷指令交给快捷指令 App 导入；「如何定时更换？」4 步引导（教用户去快捷指令里手动加「特定时间」触发条件）
   - 壁纸库：收藏数量、已缓存图片入口、图片缓存大小/清除、清空收藏
-  - 关于：版本、数据来源、服务线路
+  - 关于：版本和图片来源
 - **详情页**：原图预览 + 三种模式切换（原图 / 锁屏 / 桌面）
   - 锁屏预览：灵动岛、日期、9:41 时钟、手电筒/相机按钮、底部指示条
   - 桌面预览：灵动岛、应用图标网格、页面指示点、Dock
@@ -51,7 +45,7 @@
 - **已缓存图片**：设置 → 壁纸库 → 已缓存图片，列出原图已缓存到本机的壁纸（最近在前），可点开预览、点心形或长按设为收藏、进详情页一键设为壁纸；「清除图片缓存」会一并清空记录
 - **保存到相册**：原始文件直接交给系统写相册（不降采样、不在 App 内存里解码 5K/8K 大图）
 - **设为壁纸说明页**：说明 iOS 限制，给出「存相册 → 系统墙纸 → 快捷指令自动换壁纸」步骤
-- **App Intents（快捷指令动作）**：「随机壁纸」——无参数，执行时读取 App 设置页的「随机来源」与「仅竖屏」开关取图，输出图片文件
+- **App Intents（快捷指令动作）**：「随机壁纸」——无参数，执行时读取 App 设置页的「随机来源」与「轮换比例」取图，输出图片文件
 - **收藏**：本地持久化（UserDefaults），收藏页同样瀑布流
 - **分享**：分享原图来源链接（Unsplash 等）
 
@@ -62,7 +56,7 @@ iOS 不允许 App 自己创建自动化定时任务，也不能直接改壁纸�
 App 设置页的「自动换壁纸」卡片里有 4 步引导；`.shortcut` 文件里只能放动作，**时间触发（自动化）没法由 App 预置**，需要用户在快捷指令 App 里手动加一次：
 
 1. 点「添加『岚屿 自动换壁纸』」→ 分享面板选「快捷指令」→ 确认添加（只需一次）
-   - 内置快捷指令 `Resources/lanyu-auto.shortcut`：动作 1 = 岚屿的 App Intent「随机壁纸」（按 App 设置页的随机来源 + 仅竖屏）、动作 2 = 系统「设置壁纸（照片）」设为锁屏（墙纸槽位需在快捷指令里选一次照片墙纸）
+   - 内置快捷指令 `Resources/lanyu-auto.shortcut`：动作 1 = 岚屿的 App Intent「随机壁纸」（按 App 设置页的随机来源 + 轮换比例）、动作 2 = 系统「设置壁纸（照片）」设为锁屏（墙纸槽位需在快捷指令里选一次照片墙纸）
    - 由 `Design/make_shortcut.py auto` 生成未签名 plist，再用 macOS `shortcuts sign -m anyone` 签名
 2. 打开「快捷指令」App → 点开「岚屿 自动换壁纸」→ 添加触发条件 → 选「特定时间」、重复选「每天」。一条触发条件只能设一天里的一个时间点（最小粒度是每天一次）；想一天换几次就给同一条快捷指令多加几条触发条件（iOS 27 支持同一快捷指令挂多个「特定时间」）
 3. 确认「运行前确认」已关闭（立即运行），ⓘ → 隐私 →「锁定时允许运行」已开启
@@ -70,9 +64,9 @@ App 设置页的「自动换壁纸」卡片里有 4 步引导；`.shortcut` 文�
 
 另外 iOS 27.3 存在系统问题：快捷指令里 App 提供的动作分区整体消失，因此不依赖手动搜索动作，改为导入内置签名快捷指令。
 
-## iOS 与 macOS 版的差异（系统限制）
+## iOS 系统限制
 
-| macOS pap.er | iOS 原型 |
+| 功能 | iOS 实现 |
 |---|---|
 | 一键设为桌面 | 系统不开放 API，只能保存到相册后到「设置 → 墙纸」里选，或走内置的「一键设壁纸」快捷指令 |
 | 每小时/每天自动换壁纸 | App 不能后台改壁纸，需用「快捷指令」个人自动化（设置壁纸动作） |
@@ -98,17 +92,18 @@ PaperProto/
     ├── App/PaperProtoApp.swift
     ├── Model/
     │   ├── PaperModels.swift       # Photo / List 数据模型 + 4K/5K 分级 + 栏目 ID
+    │   ├── Gallery.swift           # 来源、主题、比例、清晰度、排序和混排
     │   ├── PaperAPI.swift          # GraphQL 客户端（主备双线路）
     │   ├── ImageLoader.swift       # 图片缓存（NSCache + 磁盘 + 降采样解码）+ 缓存清理
     │   ├── LibraryStore.swift      # 收藏本地存储
     │   ├── CacheLibraryStore.swift # 已缓存图片记录
-    │   ├── SettingsStore.swift     # 设置（随机来源 / 仅竖屏 / 更换间隔 / 时间表）
+    │   ├── SettingsStore.swift     # 设置（图库筛选 / 随机来源 / 轮换比例）
     │   └── RandomPicker.swift      # 随机取图（在线 / 收藏，仅竖屏筛选）
     ├── Intents/
     │   └── WallpaperIntents.swift  # 快捷指令动作「随机壁纸」（读取 App 设置）+ AppShortcuts
     └── UI/
         ├── RootView.swift          # 3 个 Tab + 调试启动入口
-        ├── HomeView.swift          # 壁纸首页（方向筛选 + 单瀑布流 + 下拉刷新）
+        ├── HomeView.swift          # 壁纸首页（主题、方向筛选 + 单瀑布流 + 下拉刷新）
         ├── FeedViewModel.swift     # 分页 / 随机页刷新 / 记住刷新页 / 列分配
         ├── WallpaperCell.swift     # 卡片（含 4K/5K 角标）
         ├── WallpaperDetailView.swift
@@ -139,7 +134,7 @@ xcrun devicectl device process launch --device <你的设备UDID> com.xialiu.Pap
 
 在 `project.yml` 里把 `DEVELOPMENT_TEAM` 和 `PRODUCT_BUNDLE_IDENTIFIER` 换成你自己的。免费 Apple ID 签名 7 天有效；注意 iOS 同一台设备最多 3 个免费签名 App。
 
-## iOS 调试入口（环境变量，仅原型用）
+## iOS 调试入口（环境变量）
 
 - `PAPER_DEMO=lock` / `home` / `original`：启动后直接打开随机壁纸详情页并进入对应预览模式
 - `PAPER_DEMO=guide`：启动后直接展开「设为壁纸」说明页
@@ -155,13 +150,14 @@ xcrun devicectl device process launch --device <你的设备UDID> com.xialiu.Pap
 
 Windows 桌面版用 C# + WPF（.NET 8）实现，功能对齐 iOS 版并利用 Windows 原生能力：
 
-- **发现页**显示自适应多列瀑布流，顶部可选「全部」或「仅竖屏」。「随机一张」按设置中的来源取图。「换一批」随机选择 1–24 页，重启后保留上次的起始页。触底自动加载下一页；`Ctrl+R` 刷新
+- **带鱼屏**可在「发现 → 超宽屏」浏览 21:9 和 32:9 壁纸。选择「设置 → 自动换壁纸 → 轮换比例 → 超宽屏」后，定时轮换和「立即换一张」会按超宽主屏的比例选图。收藏和在线图库使用相同的匹配规则。没有合适图片时保留当前桌面。
+- **发现页**显示自适应多列瀑布流，顶部可选「全部 / 横屏 / 竖屏 / 超宽屏」。「随机一张」按设置中的来源取图。「换一批」随机选择 1–24 页，重启后保留上次的起始页。触底自动加载下一页；`Ctrl+R` 刷新
 - **卡片与详情**：4K / 5K 角标（4K 白色、5K 青柠色）、心形收藏、hover「设为壁纸」；详情页先 small 预览再原图，显示精确分辨率，可**保存到本地**（默认「图片」文件夹）、**设为桌面壁纸**、收藏、打开原图链接，`←` / `→` 切图、`Esc` 返回
 - **主题色跟随壁纸**：从当前桌面壁纸提取主色（按色相分桶、饱和度 × 明度加权），应用到开关、分段选中项、主按钮、侧栏选中项、标题栏氛围光；更换壁纸（App 内或系统里）后自动更新，设置 → 外观 可查看色值 / 重新提取
 - **同步 Windows 主题色**：把壁纸主题色写入 Windows 系统主题色（任务栏 / 开始菜单 / 窗口高亮等，`HKCU\...\DWM` 的 AccentColor 等并广播刷新）；首次写入前备份原值，设置 → 外观 关闭同步时恢复原系统主题色
 - **自绘标题栏**：窗口顶部与侧栏 / 内容区融为一体（无系统灰色标题栏），标题栏带壁纸主题色氛围光；自绘最小化 / 最大化 / 关闭按钮，支持拖拽、双击最大化、贴边分屏、最大化不遮挡任务栏
 - **设为桌面壁纸**：注册表填充方式 + `IDesktopWallpaper`（**多屏：所有显示器显示同一张**）/ `SystemParametersInfo` 兜底，失败自动重试
-- **自动换壁纸**：托盘常驻，按间隔（30 分钟 / 1 / 2 / 4 / 6 / 12 / 24 小时）后台自动更换；方向（不限 / 仅横屏 / 仅竖屏）、随机来源（在线随机 / 我的收藏）、最近 50 条历史去重、失败退避；用「上次更换时间 + 间隔」判断到期，睡眠唤醒不漂移
+- **自动换壁纸**：托盘常驻，按间隔（30 分钟 / 1 / 2 / 4 / 6 / 12 / 24 小时）后台自动更换；比例（不限 / 横屏 / 竖屏 / 超宽屏）、随机来源（在线图库 / 我的收藏）、最近 50 条历史去重、失败退避；用「上次更换时间 + 间隔」判断到期，睡眠唤醒不漂移
 - **托盘**：双击显示主窗口；右键菜单「打开岚屿 / 立即换一张 / 暂停自动换壁纸（勾选）/ 退出」；点关闭按钮最小化到托盘继续运行
 - **壁纸库**：收藏、已缓存图片（可预览 / 收藏 / 一键设壁纸）、图片缓存大小与清除、清空收藏；**缓存位置可更改**（支持跨盘，更改时自动迁移已缓存文件并修正桌面壁纸路径，可一键恢复默认 `%LOCALAPPDATA%\PaperProto`）
 - **其他**：开机自启（HKCU Run）、单实例（二次启动唤起已有窗口）、窗口位置 / 大小记忆
@@ -177,7 +173,6 @@ powershell -ExecutionPolicy Bypass -File windows\publish.ps1
 
 ## 数据来源与声明
 
-- 本项目是**非官方的个人学习原型**，与 pap.er 官方无关。
-- 在线壁纸数据来自 macOS 版 pap.er（`paperapp.net`）及其内容来源（如 Unsplash），版权归原作者所有；**仅供个人学习/自用，请勿上架 App Store 或用于商业用途**。若要上架，需要替换为自有或已授权的内容源（Unsplash / Pexels / Wallhaven 等 API）并处理审核与版权问题。
-- 接口：主 `https://api.paperapp.net/graphql`、备 `https://paper.nsns.in/graphql`（只读查询）；iOS / Windows 两版共用。
+- 两端均提供精选摄影和 Wallhaven 在线图库，详情页可打开或分享图片来源。
+- 壁纸版权归原作者所有。本项目供个人学习和自用，公开发布或商用前请取得相应授权。
 - `Resources/` 里的快捷指令由本机 `shortcuts sign -m anyone` 用个人 Apple ID 签名；其他设备若导入失败，可用 `Design/make_shortcut.py` 重新生成并签名。

@@ -15,7 +15,7 @@ namespace PaperProto.Windows.Services;
 /// </summary>
 public sealed class ThemeService
 {
-    public static readonly Color DefaultAccent = Colors.White;
+    public static readonly Color DefaultAccent = Color.FromRgb(0xD6, 0xFF, 0x29);
 
     private readonly SettingsService _settings;
 

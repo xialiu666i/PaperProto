@@ -3,7 +3,7 @@ import SwiftUI
 /// 发现页的方向筛选同时控制瀑布流与随机预览。
 struct HomeView: View {
     @EnvironmentObject private var settings: SettingsStore
-    @StateObject private var viewModel = FeedViewModel(listName: "Discover", fallbackListID: PaperLists.discover, portraitOnly: true)
+    @StateObject private var viewModel = FeedViewModel()
     @State private var randomPhoto: PaperPhoto?
     @State private var isRandomLoading = false
     @State private var randomError: String?
@@ -21,18 +21,13 @@ struct HomeView: View {
             .navigationDestination(for: PaperPhoto.self) { photo in
                 WallpaperDetailView(photo: photo)
             }
-            .task {
-                viewModel.portraitOnly = settings.homePortraitOnly
-                await viewModel.loadIfNeeded()
+            .task(id: settings.gallery) {
+                await viewModel.load(settings.gallery)
                 // 调试用：PAPER_DEMO=refresh 启动后自动触发两次下拉刷新逻辑
                 if ProcessInfo.processInfo.environment["PAPER_DEMO"] == "refresh" {
                     await viewModel.refresh()
                     await viewModel.refresh()
                 }
-            }
-            .onChange(of: settings.homePortraitOnly) { _, newValue in
-                print("[岚屿] 发现页方向切换，portraitOnly=\(newValue)")
-                Task { await viewModel.setPortraitOnly(newValue) }
             }
             .refreshable {
                 // SwiftUI 的 refreshable 任务会在视图因状态更新重绘时被取消（连带取消网络请求），
@@ -57,7 +52,7 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 BrandLabel().fixedSize()
                 Spacer()
@@ -78,44 +73,89 @@ struct HomeView: View {
                 .disabled(isRandomLoading)
                 .accessibilityLabel("随机一张壁纸")
             }
-            HStack(spacing: 22) {
-                ForEach([false, true], id: \.self) { portrait in
-                    let selected = settings.homePortraitOnly == portrait
-                    Button {
-                        Haptics.tap()
-                        settings.homePortraitOnly = portrait
-                    } label: {
-                        Text(portrait ? "仅竖屏" : "全部")
-                            .font(.headline)
-                            .foregroundStyle(selected ? Color.white : Lanyu.muted)
-                            .frame(minHeight: 44)
-                            .overlay(alignment: .bottom) {
-                                if selected {
-                                    Capsule().fill(Lanyu.lime).frame(height: 3)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(GalleryTopic.allCases, id: \.self) { topic in
+                        let selected = settings.gallery.topic == topic
+                        Button {
+                            Haptics.tap()
+                            settings.gallery.select(topic: topic)
+                        } label: {
+                            Text(topic.rawValue)
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 38)
+                                .foregroundStyle(selected ? .black : Color.white)
+                                .background(selected ? Lanyu.lime : Lanyu.surface, in: Capsule())
+                        }
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    Menu {
+                        ForEach(GallerySource.allCases, id: \.self) { source in
+                            Button {
+                                settings.gallery.select(source: source)
+                            } label: {
+                                if source == settings.gallery.source {
+                                    Label(source.rawValue, systemImage: "checkmark")
+                                } else {
+                                    Text(source.rawValue)
                                 }
                             }
+                        }
+                    } label: {
+                        Label(settings.gallery.source.rawValue, systemImage: "square.stack")
                     }
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityLabel("图库，\(settings.gallery.source.rawValue)")
+                    Menu {
+                        Picker("图片比例", selection: $settings.gallery.format) {
+                            ForEach(WallpaperFormat.allCases, id: \.self) { format in
+                                Text(format.rawValue).tag(format)
+                            }
+                        }
+                    } label: {
+                        Label(settings.gallery.format.rawValue, systemImage: "aspectratio")
+                    }
+                    Button {
+                        settings.gallery.highResolution.toggle()
+                    } label: {
+                        Text("4K+").foregroundStyle(settings.gallery.highResolution ? Lanyu.lime : Lanyu.muted)
+                    }
+                    .accessibilityAddTraits(settings.gallery.highResolution ? .isSelected : [])
+                    Button {
+                        settings.gallery.latest.toggle()
+                    } label: {
+                        Label(settings.gallery.latest ? "最新" : "推荐", systemImage: "arrow.up.arrow.down")
+                    }
                 }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Lanyu.muted)
+                .frame(minHeight: 36)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.top, 12)
+        .padding(.bottom, 6)
     }
 
-    /// App 内随机按钮：来源跟随设置页「随机来源」，是否仅竖屏跟随首页的「仅竖屏」开关
     private func openRandom() {
         guard !isRandomLoading else { return }
         isRandomLoading = true
-        let portraitOnly = settings.homePortraitOnly
+        let filter = settings.gallery
         let useFavorites = settings.randomSource == .favorites
         Task {
             defer { isRandomLoading = false }
             do {
-                if let photo = try await RandomPicker.pick(portraitOnly: portraitOnly, useFavorites: useFavorites) {
+                let photo = try await RandomPicker.pick(filter: filter, useFavorites: useFavorites)
+                guard settings.gallery == filter else { return }
+                if let photo {
                     randomPhoto = photo
                 } else {
-                    randomError = useFavorites ? "还没有收藏的壁纸，先去收藏几张吧" : "没有拿到随机壁纸，稍后再试"
+                    randomError = useFavorites ? "收藏中没有符合当前条件的壁纸" : "没有匹配的壁纸，试试调整筛选"
                 }
             } catch {
                 randomError = error.localizedDescription
@@ -126,6 +166,7 @@ struct HomeView: View {
 
 /// 栏目内容（两列瀑布流 + 翻页 + 加载/错误态）
 struct FeedGridView: View {
+    @EnvironmentObject private var settings: SettingsStore
     @ObservedObject var viewModel: FeedViewModel
 
     var body: some View {
@@ -137,11 +178,11 @@ struct FeedGridView: View {
             }
         } else {
             HStack(alignment: .top, spacing: 10) {
-                ForEach(0..<2, id: \.self) { index in
+                ForEach(0..<(settings.gallery.format == .ultrawide ? 1 : 2), id: \.self) { index in
                     LazyVStack(spacing: 10) {
-                        ForEach(viewModel.columns[index]) { photo in
+                        ForEach(settings.gallery.format == .ultrawide ? viewModel.photos : viewModel.columns[index]) { photo in
                             NavigationLink(value: photo) {
-                                WallpaperCell(photo: photo)
+                                WallpaperCell(photo: photo, panoramic: settings.gallery.format == .ultrawide)
                             }
                             .buttonStyle(.plain)
                             .onAppear { viewModel.loadMoreIfNeeded(current: photo) }
@@ -174,7 +215,7 @@ struct FeedGridView: View {
 
     private func errorState(_ message: String) -> some View {
         VStack(spacing: 14) {
-            Image(systemName: "wifi.exclamationmark")
+            Image(systemName: "photo.on.rectangle.angled")
                 .font(.system(size: 34, weight: .medium))
                 .foregroundStyle(.white.opacity(0.5))
             Text(message)
@@ -190,6 +231,6 @@ struct FeedGridView: View {
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity)
-        .padding(.top, 140)
+        .padding(.top, 80)
     }
 }

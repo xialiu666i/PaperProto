@@ -5,7 +5,7 @@
              Background="#FF000000" Focusable="True">
     <Grid>
         <!-- 图片底色（photo.color） -->
-        <Border x:Name="Backdrop" Background="#FF0A0A0C"/>
+        <Border x:Name="Backdrop" Opacity="0.16" Background="#FF0A0A0C"/>
 
         <!-- 大图预览 -->
         <Image x:Name="PhotoImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
@@ -33,14 +33,14 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Button Grid.Column="0" Style="{StaticResource CircleIconButton}" Click="OnCloseClick" ToolTip="返回 (Esc)">
-                <TextBlock Text="&#xE72B;" FontFamily="{StaticResource IconFont}" FontSize="14"/>
+                <Path Style="{StaticResource LineIcon}" Data="M21,12 H2 M11,3 L2,12 L11,21"/>
             </Button>
             <StackPanel Grid.Column="2" Orientation="Horizontal">
                 <Button x:Name="LinkButton" Style="{StaticResource CircleIconButton}" Click="OnOpenLinkClick" Margin="0,0,10,0" ToolTip="打开原图链接">
-                    <TextBlock Text="&#xE774;" FontFamily="{StaticResource IconFont}" FontSize="15"/>
+                    <Path Style="{StaticResource LineIcon}" Data="M13,2 H22 V11 M22,2 L10,14 M9,4 H2 V22 H20 V15"/>
                 </Button>
                 <Button x:Name="FavButton" Style="{StaticResource CircleIconButton}" Click="OnFavoriteClick" ToolTip="收藏 / 取消收藏">
-                    <TextBlock x:Name="FavGlyph" FontFamily="{StaticResource IconFont}" FontSize="15"/>
+                    <Path x:Name="FavGlyph" Style="{StaticResource LineIcon}" Data="{StaticResource HeartShape}"/>
                 </Button>
             </StackPanel>
         </Grid>
@@ -48,16 +48,16 @@
         <!-- 上一张 / 下一张 -->
         <Button x:Name="PrevButton" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="16,0,0,0"
                 Style="{StaticResource CircleIconButton}" Click="OnPrevClick" ToolTip="上一张 (←)">
-            <TextBlock Text="&#xE76B;" FontFamily="{StaticResource IconFont}" FontSize="14"/>
+            <Path Style="{StaticResource LineIcon}" Data="M14,3 L5,12 L14,21"/>
         </Button>
         <Button x:Name="NextButton" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0"
                 Style="{StaticResource CircleIconButton}" Click="OnNextClick" ToolTip="下一张 (→)">
-            <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="14"/>
+            <Path Style="{StaticResource LineIcon}" Data="M5,3 L14,12 L5,21"/>
         </Button>
 
         <!-- 信息与操作并排显示，给原图留出更多纵向空间。 -->
         <Border VerticalAlignment="Bottom" MaxWidth="900" Margin="24,0,24,22"
-                CornerRadius="20" Background="#F21B1B1B" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="18,14">
+                CornerRadius="18" Background="#F218191E" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="18,14">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -78,13 +78,13 @@
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="SaveButton" Style="{StaticResource SecondaryPillLarge}" Padding="18,0" Click="OnSaveClick">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock x:Name="SaveIcon" Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                            <Path x:Name="SaveIcon" Style="{StaticResource LineIcon}" Data="{StaticResource SaveShape}"/>
                             <TextBlock x:Name="SaveLabel" Text="保存到本地" Margin="8,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="SetButton" Style="{StaticResource PrimaryPillLarge}" Margin="10,0,0,0" Padding="20,0" Click="OnSetWallpaperClick">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="14" VerticalAlignment="Center"/>
+                            <Path Style="{StaticResource LineIcon}" Data="{StaticResource ScreenShape}"/>
                             <TextBlock x:Name="SetLabel" Text="设为桌面壁纸" Margin="8,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>

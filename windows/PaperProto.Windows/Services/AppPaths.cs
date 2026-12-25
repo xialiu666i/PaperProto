@@ -31,7 +31,6 @@ public static class AppPaths
     public static string SettingsFile { get; } = Path.Combine(RoamingDir, "settings.json");
     public static string FavoritesFile { get; } = Path.Combine(RoamingDir, "favorites.json");
     public static string CachedFile { get; } = Path.Combine(RoamingDir, "cached.json");
-    public static string ListsCacheFile { get; } = Path.Combine(RoamingDir, "lists.json");
 
     /// <summary>同步 Windows 系统主题色前的原始值备份（关闭同步时用于恢复）</summary>
     public static string SystemAccentBackupFile { get; } = Path.Combine(RoamingDir, "system-accent-backup.json");

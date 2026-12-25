@@ -20,13 +20,19 @@ public sealed class SettingsService
         Normalize();
     }
 
+    private static string NormalizeOrientation(string value) =>
+        value is "portrait" or "landscape" or "ultrawide" ? value : "any";
+
     private void Normalize()
     {
         Value.AutoChange ??= new AutoChangeSettings();
+        Value.Gallery ??= new GalleryFilter();
+        if (Value.Gallery.Source is not ("mixed" or "photography" or "wallhaven"))
+            Value.Gallery = new GalleryFilter();
         Value.History ??= new System.Collections.Generic.List<string>();
         if (Value.RandomSource != "online" && Value.RandomSource != "favorites") Value.RandomSource = "online";
-        if (Value.AutoChange.Orientation != "any" && Value.AutoChange.Orientation != "landscape" && Value.AutoChange.Orientation != "portrait")
-            Value.AutoChange.Orientation = "any";
+        Value.FeedOrientation = NormalizeOrientation(Value.FeedOrientation);
+        Value.AutoChange.Orientation = NormalizeOrientation(Value.AutoChange.Orientation);
         if (Value.AutoChange.IntervalMinutes <= 0) Value.AutoChange.IntervalMinutes = 60;
     }
 

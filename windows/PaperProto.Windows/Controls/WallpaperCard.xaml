@@ -13,74 +13,91 @@
                 RenderOptions.BitmapScalingMode="HighQuality"/>
 
         <!-- 无图时的占位小图标 -->
-        <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="28" Foreground="#38FFFFFF"
+        <Path Style="{StaticResource LineIcon}" Data="{StaticResource ScreenShape}" Width="26" Height="26" Stroke="#60FFFFFF"
                    HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
                    Visibility="{Binding Thumb, Converter={StaticResource NullToVis}, ConverterParameter=invert}"/>
 
         <!-- 底部渐变 -->
         <Border CornerRadius="14" IsHitTestVisible="False">
             <Border.Background>
-                <LinearGradientBrush StartPoint="0.5,0.62" EndPoint="0.5,1">
+                <LinearGradientBrush StartPoint="0.5,0.56" EndPoint="0.5,1">
                     <GradientStop Color="#00000000" Offset="0"/>
-                    <GradientStop Color="#B3000000" Offset="1"/>
+                    <GradientStop Color="#B807090D" Offset="1"/>
                 </LinearGradientBrush>
             </Border.Background>
         </Border>
 
         <!-- 描边 -->
-        <Border CornerRadius="14" BorderBrush="#14FFFFFF" BorderThickness="1" IsHitTestVisible="False"/>
-
-        <!-- 4K / 5K 角标 -->
-        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" CornerRadius="6" Background="#A8000000" Padding="6,3"
-                Visibility="{Binding ResolutionLabel, Converter={StaticResource StringToVis}}">
-            <TextBlock Text="{Binding ResolutionLabel}" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="Bold">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="Foreground" Value="{StaticResource Badge4KBrush}"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding ResolutionLabel}" Value="5K">
-                                <Setter Property="Foreground" Value="{StaticResource Badge5KBrush}"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
+        <Border CornerRadius="14" IsHitTestVisible="False">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="BorderThickness" Value="1"/>
+                    <Setter Property="BorderBrush" Value="#1AFFFFFF"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMouseOver, ElementName=Root}" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            <Setter Property="BorderThickness" Value="2"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
         </Border>
+
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="10" IsHitTestVisible="False">
+            <Border Margin="0,0,5,0" CornerRadius="6" Background="#A8000000" Padding="6,3"
+                    Visibility="{Binding ResolutionLabel, Converter={StaticResource StringToVis}}">
+                <TextBlock Text="{Binding ResolutionLabel}" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="11" FontWeight="Bold">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource Badge4KBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ResolutionLabel}" Value="5K">
+                                    <Setter Property="Foreground" Value="{StaticResource Badge5KBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Border>
+            <Border Background="#B307090D" Padding="7,3" CornerRadius="6"
+                    Visibility="{Binding RatioLabel, Converter={StaticResource StringToVis}}">
+                <TextBlock Text="{Binding RatioLabel}" FontSize="11" FontFamily="{StaticResource MonoFont}" Foreground="White"/>
+            </Border>
+        </StackPanel>
 
         <!-- 收藏心形 -->
         <Button x:Name="HeartButton" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
                 Style="{StaticResource CircleIconButtonSmall}" Click="OnFavoriteClick" ToolTip="收藏 / 取消收藏">
-            <TextBlock FontFamily="{StaticResource IconFont}" FontSize="13">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="Text" Value="&#xEB51;"/>
-                        <Setter Property="Foreground" Value="White"/>
+            <Path Data="{StaticResource HeartShape}" Width="14" Height="14">
+                <Path.Style>
+                    <Style TargetType="Path" BasedOn="{StaticResource LineIcon}">
+                        <Setter Property="Stroke" Value="White"/>
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsFavorite}" Value="True">
-                                <Setter Property="Text" Value="&#xEB52;"/>
-                                <Setter Property="Foreground" Value="{StaticResource HeartRedBrush}"/>
+                                <Setter Property="Stroke" Value="{StaticResource HeartRedBrush}"/>
+                                <Setter Property="Fill" Value="{StaticResource HeartRedBrush}"/>
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </TextBlock.Style>
-            </TextBlock>
+                </Path.Style>
+            </Path>
         </Button>
 
-        <!-- 底部：作者标签 + hover 时出现的「设为壁纸」 -->
+        <!-- 底部：原始尺寸或作者 + hover 时出现的「设为壁纸」 -->
         <Grid VerticalAlignment="Bottom" Margin="14,0,12,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Border Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
-                <TextBlock Text="{Binding CreatorText}" FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="SemiBold"
+                <TextBlock Text="{Binding Caption}" FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="SemiBold"
                            Foreground="White" TextTrimming="CharacterEllipsis"/>
             </Border>
             <Button x:Name="HoverButton" Grid.Column="1" Margin="8,0,0,0" Visibility="Collapsed" Opacity="0" IsHitTestVisible="False"
                     Style="{StaticResource CardActionButton}" Click="OnSetWallpaperClick"
                     IsEnabled="{Binding IsSettingWallpaper, Converter={StaticResource InverseBool}}">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"/>
+                    <Path Style="{StaticResource LineIcon}" Data="{StaticResource ScreenShape}" Width="13" Height="13"/>
                     <TextBlock FontFamily="{StaticResource UiFont}" FontSize="12" FontWeight="SemiBold"
                                Margin="5,0,0,0" VerticalAlignment="Center">
                         <TextBlock.Style>

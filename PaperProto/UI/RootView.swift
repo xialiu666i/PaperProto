@@ -48,12 +48,12 @@ struct RootView: View {
             do {
                 let result = try await intent.perform()
                 if let file = result.value {
-                    print("[PaperProto] intent OK filename=\(file.filename) bytes=\(file.data.count)")
+                    print("[岚屿] intent OK filename=\(file.filename) bytes=\(file.data.count)")
                 } else {
-                    print("[PaperProto] intent returned nil value")
+                    print("[岚屿] intent returned nil value")
                 }
             } catch {
-                print("[PaperProto] intent FAILED: \(error)")
+                print("[岚屿] intent FAILED: \(error)")
             }
             return
         }

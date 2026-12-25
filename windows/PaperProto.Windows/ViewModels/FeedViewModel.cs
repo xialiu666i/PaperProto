@@ -1,7 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -11,29 +11,18 @@ using PaperProto.Windows.Services;
 
 namespace PaperProto.Windows.ViewModels;
 
-/// <summary>
-/// 壁纸首页的列表状态机（对齐 iOS 版 FeedViewModel）：
-/// - 首次加载读取 settings.StartCursor（上次刷新到的随机页），重启后接着显示同一批
-/// - 刷新：随机挑 1–24 页换一批，并记住起始页
-/// - 触底加载下一页（after 就是页码字符串），超范围回到第 1 页
-/// - 切换「仅竖屏」后清空起始页，从第 1 页重新拉取
-/// </summary>
+/// <summary>发现页记住起始页。切换方向会取消整批请求，包括在途的下一页。</summary>
 public sealed class FeedViewModel : INotifyPropertyChanged
 {
     private readonly AppServices _services;
-    private readonly string _listName;
-    private readonly string _fallbackListId;
-
     private CancellationTokenSource? _cts;
-    private string _listId;
-    private string? _after;
-    private int _generation;
+    private int? _nextPage;
     private bool _didLoad;
-    private bool _isFetchingMore;
 
     public ObservableCollection<PhotoItem> Photos { get; } = new();
 
-    public bool PortraitOnly { get; private set; }
+    public GalleryFilter Gallery => _services.Settings.Value.Gallery;
+    public string Orientation => _services.Settings.Value.FeedOrientation;
 
     private bool _isLoading;
     public bool IsLoading
@@ -62,179 +51,129 @@ public sealed class FeedViewModel : INotifyPropertyChanged
 
     public event Action<string>? ToastRequested;
 
-    public FeedViewModel(AppServices services, string listName, string fallbackListId, bool portraitOnly)
+    public FeedViewModel(AppServices services)
     {
         _services = services;
-        _listName = listName;
-        _fallbackListId = fallbackListId;
-        _listId = fallbackListId;
-        PortraitOnly = portraitOnly;
     }
 
-    public async Task LoadIfNeededAsync()
-    {
-        if (_didLoad) return;
-        _didLoad = true;
-        string? saved = _services.Settings.Value.StartCursor;
-        await FetchAsync(string.IsNullOrEmpty(saved) ? null : saved).ConfigureAwait(true);
-    }
+    public Task LoadIfNeededAsync() => _didLoad ? Task.CompletedTask : RetryAsync();
 
-    /// <summary>切换「仅竖屏」后重新拉取当前栏目（筛选变了，页码重新从第一页开始）</summary>
-    public async Task SetPortraitOnlyAsync(bool value)
+    public Task SetFilterAsync(string orientation, GalleryFilter filter)
     {
-        if (PortraitOnly == value) return;
-        PortraitOnly = value;
-        _didLoad = true;
-        _services.Settings.Update(s => s.StartCursor = null);
-        await FetchAsync(null).ConfigureAwait(true);
-    }
-
-    /// <summary>刷新：随机挑一页，换一批壁纸</summary>
-    public async Task RefreshAsync()
-    {
-        _didLoad = true;
-        int page = Random.Shared.Next(1, 25);
-        string? current = _services.Settings.Value.StartCursor;
-        if (page > 1 && string.Equals(current, page.ToString(), StringComparison.Ordinal))
+        if (Orientation == orientation && Gallery == filter) return Task.CompletedTask;
+        _services.Settings.Update(s =>
         {
-            page = Random.Shared.Next(1, 25);
-        }
-        await FetchAsync(page <= 1 ? null : page.ToString()).ConfigureAwait(true);
+            s.FeedOrientation = orientation;
+            s.Gallery = filter;
+            s.StartCursor = null;
+        });
+        // 条件改变后立即移除旧结果，网络失败时也不能把旧图当作新筛选的结果。
+        Photos.Clear();
+        _nextPage = null;
+        return FetchAsync(1);
     }
 
-    /// <summary>错误态重试：按当前游标重新拉取</summary>
-    public async Task RetryAsync()
+    public Task RefreshAsync()
+    {
+        int page = Random.Shared.Next(1, 25);
+        if (page == StartPage) page = page % 24 + 1;
+        return FetchAsync(page);
+    }
+
+    private int StartPage => int.TryParse(_services.Settings.Value.StartCursor, out int page) && page > 0 ? page : 1;
+
+    public Task RetryAsync() => FetchAsync(StartPage);
+
+    private async Task FetchAsync(int page)
     {
         _didLoad = true;
-        string? saved = _services.Settings.Value.StartCursor;
-        await FetchAsync(string.IsNullOrEmpty(saved) ? null : saved).ConfigureAwait(true);
-    }
-
-    private async Task FetchAsync(string? cursor)
-    {
-        int generation = ++_generation;
         _cts?.Cancel();
         _cts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _cts = cts;
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
         IsLoading = true;
         ErrorMessage = null;
         IsLoadingMore = false;
-        _isFetchingMore = false;
-
         try
         {
-            string? resolved = await _services.Api.ListIdAsync(_listName, cts.Token).ConfigureAwait(true);
-            if (!string.IsNullOrEmpty(resolved)) _listId = resolved!;
-
-            var page = await _services.Api.PhotosAsync(_listId, cursor, PortraitOnly, cts.Token).ConfigureAwait(true);
-            if (generation != _generation) return;
-
-            if (page.Entries.Count == 0 && cursor != null)
+            var result = await ReadPageAsync(page, ct);
+            if (result.Entries.Count == 0 && page != 1)
             {
-                // 随机页超出范围：退回第一页
-                var first = await _services.Api.PhotosAsync(_listId, null, PortraitOnly, cts.Token).ConfigureAwait(true);
-                if (generation != _generation) return;
-                Apply(first.Entries, first.After);
-                _services.Settings.Update(s => s.StartCursor = null);
+                page = 1;
+                result = await ReadPageAsync(page, ct);
             }
-            else
-            {
-                Apply(page.Entries, page.After);
-                // 记住这一批是从哪一页拉到的，下次打开直接回到同一批
-                string? saveCursor = string.IsNullOrEmpty(cursor) ? null : cursor;
-                if (_services.Settings.Value.StartCursor != saveCursor)
-                {
-                    _services.Settings.Update(s => s.StartCursor = saveCursor);
-                }
-            }
+            ct.ThrowIfCancellationRequested();
+            Photos.Clear();
+            Append(result);
+            if (!HasPhotos) ErrorMessage = RandomPicker.EmptyMessage(Orientation, false);
+            string? start = page == 1 ? null : page.ToString();
+            if (_services.Settings.Value.StartCursor != start)
+                _services.Settings.Update(s => s.StartCursor = start);
         }
-        catch (OperationCanceledException)
-        {
-            if (generation != _generation) return;
-        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (generation != _generation) return;
+            if (ct.IsCancellationRequested) return;
+            Trace.WriteLine($"[岚屿] 发现页加载失败 {Orientation} page={page} {ex.Message}");
             ErrorMessage = ex.Message;
             _didLoad = false;
-            if (Photos.Count > 0)
-            {
-                ToastRequested?.Invoke("刷新失败：" + ex.Message);
-            }
+            if (HasPhotos) ToastRequested?.Invoke("刷新失败：" + ex.Message);
         }
         finally
         {
-            if (generation == _generation) IsLoading = false;
+            if (!ct.IsCancellationRequested) IsLoading = false;
         }
     }
 
-    private void Apply(List<PaperPhoto> entries, string? after)
+    private async Task<PhotoPage> ReadPageAsync(int page, CancellationToken ct)
     {
-        Photos.Clear();
-        foreach (var photo in entries)
+        // 服务端筛选与原图尺寸可能有偏差，有限度地跳过空页，避免不停请求图库。
+        for (int attempt = 1; ; attempt++)
         {
-            Photos.Add(new PhotoItem(photo) { IsFavorite = _services.Library.IsFavorite(photo.Id) });
+            var result = await _services.Api.PhotosAsync(Gallery, Orientation, page, false, ct);
+            ct.ThrowIfCancellationRequested();
+            if (result.Entries.Count > 0 || result.NextPage == null || attempt == 3) return result;
+            page = result.NextPage.Value;
         }
-        _after = after;
+    }
+
+    private void Append(PhotoPage page)
+    {
+        var existing = Photos.Select(item => item.Id).ToHashSet();
+        int before = Photos.Count;
+        foreach (var photo in page.Entries)
+        {
+            if (existing.Add(photo.Id))
+                Photos.Add(new PhotoItem(photo) { IsFavorite = _services.Library.IsFavorite(photo.Id) });
+        }
+        _nextPage = Photos.Count > before ? page.NextPage : null;
         OnPropertyChanged(nameof(HasPhotos));
         OnPropertyChanged(nameof(ShowFullLoading));
         OnPropertyChanged(nameof(ShowError));
     }
 
-    /// <summary>滚动位置接近底部时调用：自动加载下一页</summary>
     public void LoadMoreOnScroll(double verticalOffset, double viewportHeight, double extentHeight)
     {
-        if (extentHeight <= 0) return;
-        if (verticalOffset + viewportHeight < extentHeight - 700) return;
-        if (_isFetchingMore || IsLoading) return;
-        if (string.IsNullOrEmpty(_after) || Photos.Count == 0) return;
-        _ = LoadMoreAsync();
+        if (extentHeight <= 0 || verticalOffset + viewportHeight < extentHeight - 700) return;
+        if (IsLoading || IsLoadingMore || !_nextPage.HasValue || _cts == null) return;
+        _ = LoadMoreAsync(_nextPage.Value, _cts.Token);
     }
 
-    private async Task LoadMoreAsync()
+    private async Task LoadMoreAsync(int page, CancellationToken ct)
     {
-        if (_isFetchingMore) return;
-        _isFetchingMore = true;
         IsLoadingMore = true;
-        int generation = _generation;
-        string? cursor = _after;
         try
         {
-            var page = await _services.Api.PhotosAsync(_listId, cursor, PortraitOnly).ConfigureAwait(true);
-            if (generation != _generation) return;
-            var existing = new HashSet<string>(Photos.Select(p => p.Id));
-            int added = 0;
-            foreach (var photo in page.Entries)
-            {
-                if (existing.Add(photo.Id))
-                {
-                    Photos.Add(new PhotoItem(photo) { IsFavorite = _services.Library.IsFavorite(photo.Id) });
-                    added++;
-                }
-            }
-            if (added > 0)
-            {
-                OnPropertyChanged(nameof(HasPhotos));
-                // 没有新内容或游标没前进时停止翻页，避免反复请求
-                _after = page.After == cursor ? null : page.After;
-            }
-            else
-            {
-                _after = null;
-            }
+            Append(await ReadPageAsync(page, ct));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
         {
-        }
-        catch
-        {
-            // 加载更多失败不打断浏览，下次滚动到底部会再试
+            Trace.WriteLine($"[岚屿] 翻页失败 {Orientation} page={page} {ex.Message}");
         }
         finally
         {
-            _isFetchingMore = false;
-            if (generation == _generation) IsLoadingMore = false;
+            if (!ct.IsCancellationRequested) IsLoadingMore = false;
         }
     }
 

@@ -9,8 +9,15 @@ public sealed class AppSettings
     /// <summary>随机来源：online / favorites</summary>
     public string RandomSource { get; set; } = "online";
 
-    /// <summary>首页「仅竖屏」开关</summary>
-    public bool PortraitOnly { get; set; } = false;
+    public GalleryFilter Gallery { get; set; } = new();
+
+    public string FeedOrientation { get; set; } = "any";
+
+    // 旧版仅存 portraitOnly。读取后只写入新的方向字段，避免重启时覆盖用户的新选择。
+    public bool PortraitOnly
+    {
+        set { if (value) FeedOrientation = "portrait"; }
+    }
 
     public AutoChangeSettings AutoChange { get; set; } = new();
 
@@ -41,7 +48,8 @@ public sealed class AppSettings
         return new AppSettings
         {
             RandomSource = RandomSource,
-            PortraitOnly = PortraitOnly,
+            Gallery = Gallery,
+            FeedOrientation = FeedOrientation,
             AutoChange = new AutoChangeSettings
             {
                 Enabled = AutoChange.Enabled,
@@ -61,6 +69,9 @@ public sealed class AppSettings
     }
 }
 
+/// 发现页与自动轮换共用在线图库条件，屏幕比例分别保存。
+public sealed record GalleryFilter(string Source = "mixed", string Topic = "", bool HighResolution = false, bool Latest = false);
+
 public sealed class AutoChangeSettings
 {
     public bool Enabled { get; set; } = false;
@@ -68,7 +79,7 @@ public sealed class AutoChangeSettings
     /// <summary>间隔（分钟）：30 / 60 / 120 / 240 / 360 / 720 / 1440</summary>
     public int IntervalMinutes { get; set; } = 60;
 
-    /// <summary>方向：any / landscape / portrait</summary>
+    /// <summary>方向：any / landscape / portrait / ultrawide</summary>
     public string Orientation { get; set; } = "any";
 
     /// <summary>多屏：所有显示器显示同一张壁纸</summary>

@@ -20,7 +20,7 @@ public sealed class PhotoRoutedEventArgs : RoutedEventArgs
 }
 
 /// <summary>
-/// 瀑布流壁纸卡片：圆角图片 + 4K/5K 角标 + 心形收藏 + 作者标签，hover 时底部出现「设为壁纸」。
+/// 瀑布流壁纸卡片：圆角图片 + 4K/5K 角标 + 心形收藏 + 原始尺寸或作者，hover 时底部出现「设为壁纸」。
 /// 点击卡片 / 心形 / 设为壁纸 分别抛出冒泡路由事件，由外层视图统一处理。
 /// </summary>
 public partial class WallpaperCard : UserControl
