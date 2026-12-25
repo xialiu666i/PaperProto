@@ -29,6 +29,7 @@ final class SourceStatus: ObservableObject {
 }
 
 struct SourcePicker: View {
+    @Environment(\.wallpaperPalette) private var palette
     @EnvironmentObject private var settings: SettingsStore
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var status = SourceStatus.shared
@@ -64,7 +65,7 @@ struct SourcePicker: View {
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     Image(systemName: selected.contains(source) ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(selected.contains(source) ? Lanyu.accent : Lanyu.muted)
+                                        .foregroundStyle(selected.contains(source) ? palette.tint : Lanyu.muted)
                                 }
                                 .contentShape(Rectangle())
                             }

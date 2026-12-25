@@ -3,6 +3,7 @@ import UIKit
 
 /// iOS 不允许第三方 App 直接设置壁纸，这里把「存相册 → 系统墙纸设置 → 快捷指令自动换壁纸」讲清楚
 struct SetWallpaperGuide: View {
+    @Environment(\.wallpaperPalette) private var palette
     let saveState: WallpaperSaveState
     let onSave: () -> Void
     /// false 时只展示「自动换壁纸」部分（从设置页进入）
@@ -75,7 +76,7 @@ struct SetWallpaperGuide: View {
                     .foregroundStyle(.black)
                     .padding(.horizontal, 16)
                     .frame(height: 40)
-                    .background(Lanyu.lime, in: Capsule())
+                    .background(palette.fill, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(saveState == .saving || saveState == .saved)
@@ -113,7 +114,7 @@ struct SetWallpaperGuide: View {
             .font(.system(size: 13, weight: .bold, design: .rounded))
             .foregroundStyle(.black)
             .frame(width: 26, height: 26)
-            .background(Lanyu.lime, in: Circle())
+            .background(palette.fill, in: Circle())
     }
 
     // MARK: - 快捷指令自动换壁纸
@@ -149,7 +150,7 @@ struct SetWallpaperGuide: View {
                 .foregroundStyle(.black)
                 .padding(.horizontal, 16)
                 .frame(height: 40)
-                .background(Lanyu.lime, in: Capsule())
+                .background(palette.fill, in: Capsule())
             }
             .buttonStyle(.plain)
             .padding(.top, 2)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var settings: SettingsStore
     @StateObject private var updates = AppUpdates()
     @State private var selectedTab = 0
     @State private var demoPresentation: DemoPresentation?
@@ -30,9 +31,15 @@ struct RootView: View {
                 .badge(updates.available == nil ? 0 : 1)
                 .tag(2)
         }
+        .onOpenURL { url in
+            Task { await settings.finishWallpaper(url) }
+        }
         .task { await handleDemoLaunchIfNeeded() }
         .task(id: scenePhase) {
-            if scenePhase == .active { await updates.check() }
+            if scenePhase == .active {
+                settings.reloadWallpaperColor()
+                await updates.check()
+            }
         }
         .fullScreenCover(item: $demoPresentation) { item in
             WallpaperDetailView(photo: item.photo, isModal: true, initialMode: item.mode)

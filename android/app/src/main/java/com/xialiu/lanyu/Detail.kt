@@ -178,7 +178,7 @@ fun Detail(model: LanyuModel, photo: Photo, onBack: () -> Unit) {
                             Spacer(Modifier.width(6.dp))
                             Text("保存原图", fontWeight = FontWeight.Bold)
                         }
-                        LimeButton("设为壁纸", Icons.Rounded.Wallpaper, Modifier.weight(1.28f),
+                        AccentButton("设为壁纸", Icons.Rounded.Wallpaper, Modifier.weight(1.28f),
                             loading = model.busy == "设置壁纸") { if (model.busy == null) targets = true }
                     }
                 }

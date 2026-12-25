@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 发现页的方向筛选同时控制瀑布流与随机预览。
 struct HomeView: View {
+    @Environment(\.wallpaperPalette) private var palette
     @EnvironmentObject private var settings: SettingsStore
     @StateObject private var viewModel = FeedViewModel()
     @State private var showSources = false
@@ -73,7 +74,7 @@ struct HomeView: View {
                         .padding(.horizontal, 16)
                         .frame(minHeight: 44)
                         .foregroundStyle(.black)
-                        .background(Lanyu.lime, in: Capsule())
+                        .background(palette.fill, in: Capsule())
                 }
                 .disabled(isRandomLoading)
                 .accessibilityLabel("随机一张壁纸")
@@ -91,7 +92,7 @@ struct HomeView: View {
                                 .padding(.horizontal, 16)
                                 .frame(minHeight: 38)
                                 .foregroundStyle(selected ? Color.black : Color.primary)
-                                .background(selected ? Lanyu.lime : Lanyu.surface, in: Capsule())
+                                .background(selected ? palette.fill : Lanyu.surface, in: Capsule())
                         }
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
@@ -119,7 +120,7 @@ struct HomeView: View {
                     Button {
                         settings.gallery.highResolution.toggle()
                     } label: {
-                        Text("4K+").foregroundStyle(settings.gallery.highResolution ? Lanyu.accent : Lanyu.muted)
+                        Text("4K+").foregroundStyle(settings.gallery.highResolution ? palette.tint : Lanyu.muted)
                     }
                     .accessibilityAddTraits(settings.gallery.highResolution ? .isSelected : [])
                     Button {
@@ -162,6 +163,7 @@ struct HomeView: View {
 
 /// 栏目内容（两列瀑布流 + 翻页 + 加载/错误态）
 struct FeedGridView: View {
+    @Environment(\.wallpaperPalette) private var palette
     @EnvironmentObject private var settings: SettingsStore
     @ObservedObject var viewModel: FeedViewModel
 
@@ -222,7 +224,7 @@ struct FeedGridView: View {
                 Task { await viewModel.refresh() }
             }
             .buttonStyle(.borderedProminent)
-            .tint(Lanyu.lime)
+            .tint(palette.fill)
             .foregroundStyle(.black)
         }
         .padding(.horizontal, 32)

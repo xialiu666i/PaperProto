@@ -29,6 +29,7 @@ class LanyuApp : Application(), ImageLoaderFactory {
     val library by lazy { Library(getSharedPreferences("lanyu", MODE_PRIVATE)) }
     val gallery by lazy { Gallery(this) }
     val images by lazy { Images(this) }
+    val wallpaperTheme by lazy { WallpaperTheme(this) }
 
     override fun newImageLoader() = ImageLoader.Builder(this)
         .okHttpClient(http)
@@ -169,6 +170,7 @@ class Images(private val app: LanyuApp) {
             app.library.remember(photo)
             Log.i("Lanyu", "壁纸已设置 ${screen.label} ${photo.id} id=$id")
         }
+        app.wallpaperTheme.refresh(screen)
     }
 }
 

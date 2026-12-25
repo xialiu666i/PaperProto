@@ -1,9 +1,11 @@
 package com.xialiu.lanyu
 
+import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -36,9 +38,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<LanyuModel>()
+    private val wallpaperTheme get() = (application as LanyuApp).wallpaperTheme
+    private val colorListener = WallpaperManager.OnColorsChangedListener { _, _ ->
+        lifecycleScope.launch { wallpaperTheme.refresh() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,7 +66,14 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = lightBars
                 }
             }
-            MaterialTheme(colorScheme = if (dark) night else day) {
+            val seed = if (model.settings.followWallpaper) wallpaperTheme.seed else null
+            val scheme = remember(dark, seed) {
+                val base = if (dark) night else day
+                val fill = seed?.let { readableAccent(it, lightSurface = false) } ?: Lime
+                val tint = seed?.let { readableAccent(it, lightSurface = !dark) } ?: base.primary
+                base.copy(primary = tint, primaryContainer = fill, onPrimaryContainer = Color.Black)
+            }
+            MaterialTheme(colorScheme = scheme) {
                 Surface(color = MaterialTheme.colorScheme.background) { Lanyu(model) }
             }
         }
@@ -67,6 +82,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         model.checkUpdate()
+        WallpaperManager.getInstance(this).addOnColorsChangedListener(colorListener, Handler(mainLooper))
+        lifecycleScope.launch { wallpaperTheme.refresh() }
+    }
+
+    override fun onStop() {
+        WallpaperManager.getInstance(this).removeOnColorsChangedListener(colorListener)
+        super.onStop()
     }
 }
 
@@ -138,7 +160,7 @@ private fun Lanyu(model: LanyuModel) {
                         for (item in Tab.entries) {
                             val active = item == tab
                             val color = if (active) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant
-                            Row(Modifier.clip(CircleShape).background(if (active) Lime else Color.Transparent)
+                            Row(Modifier.clip(CircleShape).background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                                 .semantics { selected = active }.clickable {
                                     if (tab != item) model.cancelShuffle()
                                     tab = item
@@ -163,10 +185,10 @@ private fun Lanyu(model: LanyuModel) {
 }
 
 @Composable
-fun LimeButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, loading: Boolean = false,
+fun AccentButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, loading: Boolean = false,
                onClick: () -> Unit) {
     Button(onClick, modifier.height(46.dp), contentPadding = PaddingValues(horizontal = 17.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Color.Black)) {
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = Color.Black)) {
         if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = Color.Black, strokeWidth = 2.dp)
         else Icon(icon, null, Modifier.size(19.dp))
         Spacer(Modifier.width(7.dp))

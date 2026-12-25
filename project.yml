@@ -34,8 +34,11 @@ targets:
       path: PaperProto/Support/Info.plist
       properties:
         CFBundleDisplayName: 岚屿
-        CFBundleShortVersionString: "0.5.1"
-        CFBundleVersion: "7"
+        CFBundleShortVersionString: "0.5.2"
+        CFBundleVersion: "8"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.xialiu.PaperProto.wallpaper
+            CFBundleURLSchemes: [lanyu-wallpaper]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

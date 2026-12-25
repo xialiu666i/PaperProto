@@ -124,13 +124,13 @@ private fun DiscoverHeader(model: LanyuModel) {
             Spacer(Modifier.width(10.dp))
             Text("岚屿", fontSize = 27.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
-            LimeButton("随机一张", Icons.Rounded.Shuffle, loading = model.shuffling, onClick = model::shuffle)
+            AccentButton("随机一张", Icons.Rounded.Shuffle, loading = model.shuffling, onClick = model::shuffle)
         }
         Row(Modifier.padding(top = 17.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (topic in Topic.entries) {
                 val active = filter.topic == topic
-                Box(Modifier.clip(CircleShape).background(if (active) Lime else MaterialTheme.colorScheme.surface)
+                Box(Modifier.clip(CircleShape).background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
                     .semantics { selected = active }.clickable { change(filter.copy(topic = topic)) }
                     .height(39.dp).padding(horizontal = 17.dp), contentAlignment = Alignment.Center) {
                     Text(topic.label, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,

@@ -49,7 +49,7 @@ struct CachedImagesView: View {
         VStack(spacing: 14) {
             Image(systemName: "photo.stack")
                 .font(.system(size: 40, weight: .medium))
-                .foregroundStyle(Lanyu.accent)
+                .foregroundStyle(.tint)
             Text("还没有缓存的图片")
                 .font(.headline)
                 .foregroundStyle(Lanyu.muted)

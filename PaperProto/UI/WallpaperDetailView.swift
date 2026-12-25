@@ -10,11 +10,13 @@ enum WallpaperSaveState: Equatable {
 }
 
 struct WallpaperDetailView: View {
+    @Environment(\.wallpaperPalette) private var palette
     let photo: PaperPhoto
     var isModal: Bool = false
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var settings: SettingsStore
 
     @State private var mode: PreviewMode
     @State private var controlsHidden = false
@@ -271,7 +273,7 @@ struct WallpaperDetailView: View {
                         .padding(.vertical, 9)
                         .background {
                             if mode == item {
-                                Capsule().fill(mode == .original ? Lanyu.lime : Color.white)
+                                Capsule().fill(mode == .original ? palette.fill : Color.white)
                             }
                         }
                 }
@@ -307,7 +309,7 @@ struct WallpaperDetailView: View {
                     .font(.headline)
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Lanyu.lime, in: Capsule())
+                    .background(palette.fill, in: Capsule())
             }
             .buttonStyle(.plain)
         }
@@ -345,20 +347,29 @@ struct WallpaperDetailView: View {
         activeSheet = .shareShortcut(url)
     }
 
-    /// 通过 shortcuts://run-shortcut 把当前这张壁纸的原图 URL 传给「岚屿 一键设壁纸」
+    /// 通过成功回调区分“已打开快捷指令”和“已完成设壁纸”。
     private func runSetWallpaperShortcut() {
         guard let url = photo.fullURL ?? photo.previewURL else { return }
-        var components = URLComponents(string: "shortcuts://run-shortcut")
+        let request = UUID().uuidString
+        let cancel = "lanyu-wallpaper://cancel/\(request)"
+        var components = URLComponents(string: "shortcuts://x-callback-url/run-shortcut")
         components?.queryItems = [
             URLQueryItem(name: "name", value: shortcutName),
             URLQueryItem(name: "input", value: "text"),
-            URLQueryItem(name: "text", value: url.absoluteString)
+            URLQueryItem(name: "text", value: url.absoluteString),
+            URLQueryItem(name: "x-success", value: "lanyu-wallpaper://applied/\(request)"),
+            URLQueryItem(name: "x-cancel", value: cancel),
+            URLQueryItem(name: "x-error", value: cancel)
         ]
         if let runURL = components?.url {
+            settings.rememberWallpaper(url, request: request)
             print("[岚屿] 启动一键设壁纸")
             UIApplication.shared.open(runURL) { opened in
                 if !opened {
                     print("[岚屿] 系统未能打开快捷指令")
+                    if let callback = URL(string: cancel) {
+                        Task { await settings.finishWallpaper(callback) }
+                    }
                     activeSheet = .oneTap
                 }
             }

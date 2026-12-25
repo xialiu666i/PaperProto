@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct SettingsView: View {
+    @Environment(\.wallpaperPalette) private var palette
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var updates: AppUpdates
@@ -31,6 +32,17 @@ struct SettingsView: View {
                             }
                         }
                         .pickerStyle(.segmented)
+                        Toggle(isOn: $settings.followWallpaper) {
+                            Label {
+                                Text("主题色跟随壁纸")
+                            } icon: {
+                                Circle().fill(palette.fill).frame(width: 18, height: 18)
+                                    .overlay(Circle().stroke(.primary.opacity(0.14)))
+                            }
+                        }
+                        Text("跟随岚屿一键设置的壁纸或自动换图时输出的图片。")
+                            .font(.footnote)
+                            .foregroundStyle(Lanyu.muted)
                     }
                     randomCard
                     autoCard
@@ -128,7 +140,7 @@ struct SettingsView: View {
                     .font(.subheadline.bold())
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(Lanyu.lime, in: Capsule())
+                    .background(palette.fill, in: Capsule())
             }
             .buttonStyle(.plain)
 
@@ -152,7 +164,7 @@ struct SettingsView: View {
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundStyle(.black)
                 .frame(width: 20, height: 20)
-                .background(Lanyu.lime, in: Circle())
+                .background(palette.fill, in: Circle())
             Text(text)
                 .font(.system(size: 12))
                 .foregroundStyle(Lanyu.muted)
@@ -217,7 +229,7 @@ struct SettingsView: View {
                         .foregroundStyle(.black)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(Lanyu.lime, in: Capsule())
+                        .background(palette.fill, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(isClearingCache)
@@ -273,7 +285,7 @@ struct SettingsView: View {
                         .foregroundStyle(.black)
                         .padding(.horizontal, 14)
                         .frame(minHeight: 36)
-                        .background(Lanyu.lime, in: Capsule())
+                        .background(palette.fill, in: Capsule())
                 } else if let message = updates.message {
                     Text(message).font(.footnote).foregroundStyle(Lanyu.muted)
                 }
@@ -306,7 +318,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: icon)
                 .font(.headline)
-                .foregroundStyle(Lanyu.accent)
+                .foregroundStyle(palette.tint)
                 .padding(.leading, 4)
             VStack(alignment: .leading, spacing: 14) {
                 content()

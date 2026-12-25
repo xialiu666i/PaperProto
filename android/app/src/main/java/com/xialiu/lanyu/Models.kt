@@ -73,6 +73,7 @@ data class Filter(
 data class Settings(
     val filter: Filter = Filter(),
     val appearance: Appearance = Appearance.System,
+    val followWallpaper: Boolean = true,
     val useFavorites: Boolean = false,
     val automatic: Boolean = false,
     val minutes: Int = 60,

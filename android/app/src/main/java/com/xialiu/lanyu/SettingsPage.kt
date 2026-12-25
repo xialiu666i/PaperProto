@@ -46,13 +46,16 @@ fun SettingsPage(model: LanyuModel, scroll: ScrollState, openCache: () -> Unit) 
                 Appearance.entries.forEach { appearance ->
                     val active = settings.appearance == appearance
                     Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(13.dp))
-                        .background(if (active) Lime else Color.Transparent)
+                        .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                         .semantics { selected = active }.clickable { model.change(settings.copy(appearance = appearance)) },
                         contentAlignment = Alignment.Center) {
                         Text(appearance.label, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                             color = if (active) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            }
+            Toggle("主题色跟随壁纸", Icons.Rounded.Palette, settings.followWallpaper) {
+                model.change(settings.copy(followWallpaper = it))
             }
         }
         Section("随机与自动换壁纸") {
@@ -80,7 +83,7 @@ fun SettingsPage(model: LanyuModel, scroll: ScrollState, openCache: () -> Unit) 
                 }
             }
             Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.Center) {
-                LimeButton("立即换一张", Icons.Rounded.AutoAwesome, Modifier.fillMaxWidth(),
+                AccentButton("立即换一张", Icons.Rounded.AutoAwesome, Modifier.fillMaxWidth(),
                     loading = model.busy == "随机换图", onClick = model::rotate)
             }
         }
@@ -147,7 +150,7 @@ private fun Option(title: String, icon: ImageVector, value: String, onClick: () 
 @Composable
 private fun Toggle(title: String, icon: ImageVector, active: Boolean, update: (Boolean) -> Unit) {
     Option(title, icon, "", { update(!active) }) {
-        Switch(active, null, colors = SwitchDefaults.colors(checkedTrackColor = Lime, checkedThumbColor = Color.Black,
+        Switch(active, null, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primaryContainer, checkedThumbColor = Color.Black,
             uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
             uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant, uncheckedBorderColor = Color.Transparent))
     }
@@ -225,13 +228,13 @@ fun SourceSheet(gallery: Gallery, initial: Set<Source>, onDismiss: () -> Unit, o
                             false -> Text("暂不可用", color = colors.onSurfaceVariant, fontSize = 12.sp)
                             true -> Text("可用", color = colors.primary, fontSize = 12.sp)
                         }
-                        Checkbox(active, null, colors = CheckboxDefaults.colors(checkedColor = Lime, checkmarkColor = Color.Black))
+                        Checkbox(active, null, colors = CheckboxDefaults.colors(checkedColor = colors.primaryContainer, checkmarkColor = Color.Black))
                     }
                 }
             }
             Spacer(Modifier.height(16.dp))
             Button({ onSelect(chosen) }, Modifier.fillMaxWidth().height(50.dp), enabled = chosen.isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Color.Black)) {
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primaryContainer, contentColor = Color.Black)) {
                 Text(if (chosen.isEmpty()) "至少选择一个图库" else "应用 · ${chosen.size} 个图库", fontWeight = FontWeight.Bold)
             }
         }

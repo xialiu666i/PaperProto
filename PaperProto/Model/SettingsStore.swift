@@ -51,6 +51,50 @@ final class SettingsStore: ObservableObject {
         }
     }
 
+    @Published var followWallpaper: Bool {
+        didSet { UserDefaults.standard.set(followWallpaper, forKey: Keys.followWallpaper) }
+    }
+    @Published private(set) var wallpaperRGB: Int?
+
+    func reloadWallpaperColor() {
+        let color = UserDefaults.standard.object(forKey: Keys.wallpaperRGB) as? Int
+        if color != wallpaperRGB { wallpaperRGB = color }
+    }
+
+    func recordWallpaperColor(_ rgb: Int) {
+        UserDefaults.standard.removeObject(forKey: Keys.pendingWallpaper)
+        UserDefaults.standard.set(rgb, forKey: Keys.wallpaperRGB)
+        wallpaperRGB = rgb
+        print("[岚屿] 更新壁纸主题色 \(String(format: "#%06X", rgb))")
+    }
+
+    // 打开快捷指令只表示成功跳转。把取色请求与本次操作绑定，冷启动也能校验返回值。
+    func rememberWallpaper(_ url: URL, request: String) {
+        UserDefaults.standard.set(["id": request, "url": url.absoluteString], forKey: Keys.pendingWallpaper)
+    }
+
+    func finishWallpaper(_ callback: URL) async {
+        let defaults = UserDefaults.standard
+        guard callback.scheme == "lanyu-wallpaper",
+              let pending = defaults.dictionary(forKey: Keys.pendingWallpaper) as? [String: String],
+              let id = pending["id"], callback.path == "/\(id)",
+              let address = pending["url"], let url = URL(string: address) else { return }
+        guard callback.host == "applied" else {
+            defaults.removeObject(forKey: Keys.pendingWallpaper)
+            print("[岚屿] 一键换图未完成，保留原主题色")
+            return
+        }
+        let color = await ImageLoader.shared.wallpaperAccent(for: url)
+        // 提取期间可能又设置了其他壁纸，旧回调不能覆盖新颜色。
+        guard (defaults.dictionary(forKey: Keys.pendingWallpaper)?["id"] as? String) == id else { return }
+        if let color {
+            recordWallpaperColor(color)
+        } else {
+            defaults.removeObject(forKey: Keys.pendingWallpaper)
+            print("[岚屿] 取色失败，保留原主题色")
+        }
+    }
+
     /// nil 表示跟随发现页。单独选源时不沿用只支持 Wallhaven 的主题。
     @Published var autoSources: Set<GallerySource>? {
         didSet {
@@ -72,6 +116,9 @@ final class SettingsStore: ObservableObject {
         static let randomSource = "paper.settings.randomSource"
         static let autoSources = "lanyu.autoSources"
         static let appearance = "lanyu.appearance"
+        static let followWallpaper = "lanyu.followWallpaper"
+        static let wallpaperRGB = "lanyu.wallpaperRGB"
+        static let pendingWallpaper = "lanyu.pendingWallpaper"
         static let gallery = "lanyu.gallery"
         static let autoFormat = "lanyu.autoFormat"
         static let randomPortraitOnly = "paper.settings.randomPortraitOnly"
@@ -80,6 +127,8 @@ final class SettingsStore: ObservableObject {
 
     private init() {
         let defaults = UserDefaults.standard
+        followWallpaper = defaults.object(forKey: Keys.followWallpaper) as? Bool ?? true
+        wallpaperRGB = defaults.object(forKey: Keys.wallpaperRGB) as? Int
         let raw = defaults.string(forKey: Keys.randomSource) ?? RandomSource.online.rawValue
         randomSource = RandomSource(rawValue: raw) ?? .online
         // 首次升级分别读取旧的浏览、自动更换偏好，兼容用户关闭「仅竖屏」的情况。

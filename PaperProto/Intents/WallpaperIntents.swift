@@ -42,6 +42,14 @@ struct RandomWallpaperIntent: AppIntent {
         let data = try await ImageLoader.shared.downloadData(for: url)
         let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension
         let file = IntentFile(data: data, filename: "岚屿-\(photo.id).\(ext)", type: UTType(filenameExtension: ext) ?? .image)
+        // 已导入的自动化在取图后交给系统执行，岚屿只能获知本次输出的图片。
+        let color = WallpaperAccent.sample(data: data)
+        try Task.checkCancellation()
+        if let color {
+            await SettingsStore.shared.recordWallpaperColor(color)
+        } else {
+            print("[岚屿] 自动轮换取色失败，保留原主题色")
+        }
         return .result(value: file, dialog: "已取到随机壁纸")
     }
 }

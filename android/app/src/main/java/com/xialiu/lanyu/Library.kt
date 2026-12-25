@@ -43,6 +43,7 @@ class Library(private val prefs: SharedPreferences) {
         filter = Filter(sources("feed"), option("topic", Topic.All), option("format", Format.Portrait),
             prefs.getBoolean("highRes", false), prefs.getBoolean("latest", false)),
         appearance = option("appearance", Appearance.System),
+        followWallpaper = prefs.getBoolean("followWallpaper", true),
         useFavorites = prefs.getBoolean("useFavorites", false),
         automatic = prefs.getBoolean("automatic", false),
         minutes = prefs.getInt("minutes", 60),
@@ -61,6 +62,7 @@ class Library(private val prefs: SharedPreferences) {
             putBoolean("highRes", filter.highRes)
             putBoolean("latest", filter.latest)
             putString("appearance", settings.appearance.name)
+            putBoolean("followWallpaper", settings.followWallpaper)
             putBoolean("useFavorites", settings.useFavorites)
             putBoolean("automatic", settings.automatic)
             putInt("minutes", settings.minutes)

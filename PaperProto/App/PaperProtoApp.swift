@@ -7,11 +7,13 @@ struct PaperProtoApp: App {
 
     var body: some Scene {
         WindowGroup {
+            let palette = Lanyu.Palette(rgb: settings.followWallpaper ? settings.wallpaperRGB : nil)
             RootView()
+                .environment(\.wallpaperPalette, palette)
                 .environmentObject(library)
                 .environmentObject(settings)
                 .preferredColorScheme(settings.appearance.scheme)
-                .tint(Lanyu.accent)
+                .tint(palette.tint)
         }
     }
 }

@@ -62,6 +62,24 @@ final class ImageLoader {
         return data
     }
 
+    /// 优先使用已加载的预览图。若系统在跳转期间回收了应用，再从磁盘或原图恢复。
+    func wallpaperAccent(for url: URL) async -> Int? {
+        if let image = memoryImage(for: url)?.cgImage {
+            return WallpaperAccent.sample(image: image)
+        }
+        if let data = await readDisk(diskURL(for: url)), let rgb = WallpaperAccent.sample(data: data) {
+            return rgb
+        }
+        do {
+            print("[岚屿] 壁纸取色缓存未命中，重新读取原图")
+            let data = try await downloadData(for: url)
+            return WallpaperAccent.sample(data: data)
+        } catch {
+            print("[岚屿] 壁纸取色读取失败 \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     // MARK: - 缓存管理
 
     /// 磁盘图片缓存占用的字节数

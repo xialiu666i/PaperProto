@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 详情页「一键设为壁纸」的首次引导：导入一次「岚屿 一键设壁纸」快捷指令，之后一点就换
 struct OneTapWallpaperSheet: View {
+    @Environment(\.wallpaperPalette) private var palette
     let onImport: () -> Void
     let onRun: () -> Void
     let onManualGuide: () -> Void
@@ -25,7 +26,7 @@ struct OneTapWallpaperSheet: View {
                         .foregroundStyle(.black)
                         .frame(maxWidth: .infinity)
                         .frame(height: 46)
-                        .background(Lanyu.lime, in: Capsule())
+                        .background(palette.fill, in: Capsule())
                     }
                     .buttonStyle(.plain)
 
@@ -66,7 +67,7 @@ struct OneTapWallpaperSheet: View {
                 .font(.system(size: 13, weight: .bold, design: .rounded))
                 .foregroundStyle(.black)
                 .frame(width: 24, height: 24)
-                .background(Lanyu.lime, in: Circle())
+                .background(palette.fill, in: Circle())
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 14, weight: .semibold))

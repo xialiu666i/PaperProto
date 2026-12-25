@@ -41,11 +41,28 @@ enum Haptics {
 }
 
 enum Lanyu {
-    // 正文强调色和亮底按钮分开：浅色下用深苔绿保证文字对比度。
     static let canvas = adaptive(0xF4F6F3, 0x0F1013)
     static let surface = adaptive(0xFFFFFF, 0x1C1E23)
-    static let accent = adaptive(0x356327, 0xD6FF29)
     static let lime = Color(red: 0.84, green: 1, blue: 0.16)
+
+    // 主按钮用亮色配黑字，强调文字与标签栏根据当前外观调整对比度。
+    struct Palette {
+        let fill: Color
+        let tint: Color
+
+        init(rgb: Int? = nil) {
+            guard let rgb else {
+                fill = Lanyu.lime
+                tint = Lanyu.adaptive(0x356327, 0xD6FF29)
+                return
+            }
+            let bright = WallpaperAccent.readable(rgb, lightSurface: false)
+            let deep = WallpaperAccent.readable(rgb, lightSurface: true)
+            fill = Lanyu.adaptive(bright, bright)
+            tint = Lanyu.adaptive(deep, bright)
+        }
+    }
+
     static let muted = adaptive(0x536052, 0xB7BCC6)
 
     private static func adaptive(_ light: Int, _ dark: Int) -> Color {
@@ -56,6 +73,10 @@ enum Lanyu {
         })
     }
     static let coral = Color(red: 1, green: 0.39, blue: 0.42)
+}
+
+extension EnvironmentValues {
+    @Entry var wallpaperPalette = Lanyu.Palette()
 }
 
 struct BrandLabel: View {
