@@ -4,6 +4,7 @@ import UIKit
 struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var updates: AppUpdates
     @StateObject private var cache = CacheLibraryStore.shared
 
     @State private var showAutoSources = false
@@ -255,6 +256,40 @@ struct SettingsView: View {
 
             divider
 
+            HStack {
+                Button {
+                    Task { await updates.check(manual: true) }
+                } label: {
+                    Label(updates.checking ? "正在检查…" : "检查更新", systemImage: "arrow.triangle.2.circlepath")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .disabled(updates.checking)
+                Spacer()
+                if updates.checking {
+                    ProgressView()
+                } else if let version = updates.available {
+                    Link("下载 \(version)", destination: URL(string: "\(AppUpdates.releases)/download/v\(version)/Lanyu-iOS-\(version)-unsigned.ipa")!)
+                        .font(.subheadline.bold())
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 36)
+                        .background(Lanyu.lime, in: Capsule())
+                } else if let message = updates.message {
+                    Text(message).font(.footnote).foregroundStyle(Lanyu.muted)
+                }
+            }
+            if updates.available != nil {
+                Text("下载 IPA 后，使用原来的 Apple ID 和应用标识重新签名并覆盖安装。")
+                    .font(.footnote)
+                    .foregroundStyle(Lanyu.muted)
+            }
+            Link(destination: URL(string: "\(AppUpdates.releases)/latest")!) {
+                Label("查看发布页", systemImage: "arrow.up.right.square")
+                    .font(.footnote.weight(.medium))
+            }
+
+            divider
+
             VStack(alignment: .leading, spacing: 4) {
                 Text("在线图库")
                     .font(.subheadline.weight(.medium))
@@ -290,7 +325,7 @@ struct SettingsView: View {
 
     private var appVersion: String {
         let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let short = AppUpdates.current
         let build = info?["CFBundleVersion"] as? String ?? "—"
         return "\(short) (\(build))"
     }

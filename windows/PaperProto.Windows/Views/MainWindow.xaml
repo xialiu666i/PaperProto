@@ -155,6 +155,8 @@
                 <StackPanel Orientation="Horizontal">
                     <Path Style="{StaticResource LineIcon}" Data="M1,5 H5 M11,5 H23 M1,18 H13 M19,18 H23 M5,5 A3,3 0 1 1 11,5 A3,3 0 1 1 5,5 M13,18 A3,3 0 1 1 19,18 A3,3 0 1 1 13,18" Margin="0,0,12,0"/>
                     <TextBlock Text="设置" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Ellipse x:Name="UpdateDot" Width="8" Height="8" Margin="10,0,0,0" Visibility="Collapsed"
+                             Fill="{DynamicResource AccentBrush}" ToolTip="有新版本可用"/>
                 </StackPanel>
             </RadioButton>
 

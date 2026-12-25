@@ -1,5 +1,8 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,12 +30,16 @@ public partial class SettingsView : UserControl
     private readonly DispatcherTimer _statusTimer;
     private bool _loading = true;
     private bool _changingNow;
+    private DateTime _nextCheck;
+    private AppUpdate? _availableUpdate;
+    private CancellationTokenSource? _download;
 
     public SettingsView(AppServices services, MainWindow host)
     {
         _services = services;
         _host = host;
         InitializeComponent();
+        AppVersionText.Text = $"{AppUpdate.Current} · Windows";
 
         IntervalCombo.ItemsSource = Intervals.Select(i => i.Label).ToList();
 
@@ -66,6 +73,110 @@ public partial class SettingsView : UserControl
         RefreshThemeUi();
         RefreshCacheDirUi();
         _ = RefreshCacheSizeAsync();
+    }
+
+    // MARK: - 软件更新
+
+    internal async Task CheckForUpdatesAsync(bool manual = false)
+    {
+        if (!UpdateButton.IsEnabled || _download != null || (!manual && DateTime.UtcNow < _nextCheck)) return;
+        UpdateButton.IsEnabled = false;
+        UpdateStatus.Text = "正在检查新版本…";
+        try
+        {
+            _availableUpdate = await AppUpdate.CheckAsync();
+            _nextCheck = DateTime.UtcNow.AddDays(1);
+            _host.UpdateDot.Visibility = _availableUpdate == null ? Visibility.Collapsed : Visibility.Visible;
+            UpdateStatus.Text = _availableUpdate == null ? "已是最新版本" : $"发现新版本 {_availableUpdate.Version}";
+            UpdateButton.Content = _availableUpdate == null ? "检查更新" : "立即更新";
+        }
+        catch (Exception ex)
+        {
+            _nextCheck = DateTime.UtcNow.AddMinutes(15);
+            _availableUpdate = null;
+            _host.UpdateDot.Visibility = Visibility.Collapsed;
+            UpdateButton.Content = "检查更新";
+            UpdateStatus.Text = "检查失败，请重试或查看发布页";
+            Trace.WriteLine($"[岚屿] 检查更新失败：{ex.Message}");
+        }
+        finally
+        {
+            UpdateButton.IsEnabled = true;
+        }
+    }
+
+    private void OnReleasePageClick(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(AppUpdate.LatestPage) { UseShellExecute = true }); }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[岚屿] 打开发布页失败：{ex.Message}");
+            _host.ShowToast("无法打开浏览器", true);
+        }
+    }
+
+    private async void OnUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (_download != null)
+        {
+            _download.Cancel();
+            return;
+        }
+        if (_availableUpdate is not { } update)
+        {
+            await CheckForUpdatesAsync(manual: true);
+            return;
+        }
+        if (!AppUpdate.CanInstall)
+        {
+            OnReleasePageClick(sender, e);
+            return;
+        }
+        _host.ShowConfirm($"更新至岚屿 {update.Version}？",
+            $"将下载 {update.Size / 1048576.0:F1} MiB，校验通过后替换当前程序并重启。收藏和设置会保留。",
+            "下载并重启", () => _ = InstallUpdateAsync(update));
+    }
+
+    private async Task InstallUpdateAsync(AppUpdate update)
+    {
+        using var download = new CancellationTokenSource();
+        _download = download;
+        UpdateButton.Content = "取消下载";
+        UpdateStatus.Text = "正在连接 GitHub…";
+        var progress = new Progress<int>(percent =>
+        {
+            if (_download == download)
+                UpdateStatus.Text = percent < 100 ? $"正在下载 {percent}%" : "正在校验更新包…";
+        });
+        try
+        {
+            await update.InstallAsync(progress, download.Token);
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[岚屿] 更新中止：{ex.Message}");
+            if (download.IsCancellationRequested)
+            {
+                UpdateStatus.Text = $"已取消下载 {update.Version}";
+                UpdateButton.Content = "立即更新";
+                return;
+            }
+            UpdateStatus.Text = ex switch
+            {
+                InvalidDataException => "更新包校验失败，请重新检查",
+                UnauthorizedAccessException => "目录不可写，请从发布页手动更新",
+                _ => "更新失败，请重试或查看发布页"
+            };
+            _host.UpdateDot.Visibility = Visibility.Collapsed;
+            UpdateButton.Content = "检查更新";
+            _availableUpdate = null;
+            return;
+        }
+        finally
+        {
+            _download = null;
+        }
+        _host.ExitApplication();
     }
 
     // MARK: - 从设置加载到界面

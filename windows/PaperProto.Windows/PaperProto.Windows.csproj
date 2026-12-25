@@ -11,7 +11,7 @@
     <AssemblyName>岚屿</AssemblyName>
     <RootNamespace>PaperProto.Windows</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Product>岚屿</Product>
     <AssemblyTitle>岚屿</AssemblyTitle>
     <Description>岚屿桌面壁纸</Description>

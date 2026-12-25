@@ -19,6 +19,14 @@
 - **iOS 26 及以上**可下载未签名 IPA，用 AltStore、SideStore 或 Sideloadly 等工具以自己的 Apple ID 重签安装。也可以按下方说明用 Xcode 自行构建。
 - **Windows x64** 可直接运行单文件 EXE，已包含 .NET 运行时。自行构建见 [Windows 说明](windows/README.md)。
 
+## 软件更新
+
+从 v0.3.0 起，岚屿启动时会检查 GitHub 最新正式版。持续运行期间，每隔 24 小时回到前台时会再次检查。发现新版后「设置」会显示提示，也可以在设置页底部手动检查或查看发布页。
+
+- **Windows** 单文件版点「立即更新」并确认后开始下载，可随时取消。校验文件大小和 SHA-256 后，岚屿会在原位置替换程序并重启，旧版保存在同目录的 `.lanyu-backup` 文件中。若目录不可写，可从发布页手动更新。
+- **iOS** 点「下载」获取新版 IPA，用原 Apple ID 和应用标识重签后覆盖安装。
+- **发布新版本**时使用 `vX.Y.Z` 标签，附件按 `Lanyu-Windows-X.Y.Z-x64.exe` 和 `Lanyu-iOS-X.Y.Z-unsigned.ipa` 命名。随包上传 `Lanyu-update.json` 作为 GitHub API 限流时的备用清单，保留该 Release 的 `tag_name`、`draft`、`prerelease` 和 `assets` 字段。每个附件包含 `name`、`size` 和 `digest`（`sha256:` 加十六进制摘要）。
+
 ## 界面预览
 
 ### Windows

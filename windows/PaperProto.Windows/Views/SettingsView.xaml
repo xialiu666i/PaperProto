@@ -325,15 +325,29 @@
                 </Border>
 
                 <Border Style="{StaticResource SettingsCard}" Margin="0,24,0,0">
-                    <DockPanel>
-                        <Image Source="/Assets/appicon.png" Width="42" Height="42" Margin="0,0,14,0"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock x:Name="AppVersionText" DockPanel.Dock="Right" Style="{StaticResource CardValue}" Text="0.2.0 · Windows"/>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="岚屿" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Text="详情页保留作品署名及来源，图片版权归原作者所有。" Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>
-                        </StackPanel>
-                    </DockPanel>
+                    <StackPanel>
+                        <DockPanel>
+                            <Image Source="/Assets/appicon.png" Width="42" Height="42" Margin="0,0,14,0"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <TextBlock x:Name="AppVersionText" DockPanel.Dock="Right" Style="{StaticResource CardValue}"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="岚屿" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="详情页保留作品署名及来源，图片版权归原作者所有。" Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowDivider}"/>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <Button Style="{StaticResource SmallSecondaryPill}" Content="发布页" Click="OnReleasePageClick"/>
+                                <Button x:Name="UpdateButton" Style="{StaticResource SmallPrimaryPill}" Content="检查更新"
+                                        Margin="8,0,0,0" Click="OnUpdateClick"/>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="软件更新" Style="{StaticResource CardTitle}"/>
+                                <TextBlock x:Name="UpdateStatus" Text="启动时自动检查新版本" Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
                 </Border>
             </StackPanel>
         </ScrollViewer>

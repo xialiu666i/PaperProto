@@ -22,6 +22,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        AppUpdate.WaitForPreviousInstance(e.Args);
+
         // 单实例：已有实例在运行时，通知它把窗口唤到前台，然后自己退出
         bool createdNew;
         _instanceMutex = new Mutex(true, MutexName, out createdNew);

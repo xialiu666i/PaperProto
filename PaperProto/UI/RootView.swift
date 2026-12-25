@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var updates = AppUpdates()
     @State private var selectedTab = 0
     @State private var demoPresentation: DemoPresentation?
     @State private var didHandleDemo = false
@@ -23,10 +25,15 @@ struct RootView: View {
                 .tag(1)
 
             SettingsView()
+                .environmentObject(updates)
                 .tabItem { Label("设置", systemImage: "gearshape") }
+                .badge(updates.available == nil ? 0 : 1)
                 .tag(2)
         }
         .task { await handleDemoLaunchIfNeeded() }
+        .task(id: scenePhase) {
+            if scenePhase == .active { await updates.check() }
+        }
         .fullScreenCover(item: $demoPresentation) { item in
             WallpaperDetailView(photo: item.photo, isModal: true, initialMode: item.mode)
         }
