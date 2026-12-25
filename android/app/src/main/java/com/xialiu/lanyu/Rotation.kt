@@ -1,0 +1,90 @@
+package com.xialiu.lanyu
+
+import android.content.Context
+import android.util.Log
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+// 收藏没有可靠的主题标签，只校验方向、清晰度。在线请求失败时才回退到同图库的收藏。
+suspend fun LanyuApp.candidates(filter: Filter, favorites: Boolean): List<Photo> {
+    if (favorites) return library.favorites.filter(filter::matches).shuffled()
+    return try {
+        gallery.page(filter, 1, random = true).photos
+    } catch (e: IOException) {
+        if (filter.topic != Topic.All) throw e
+        Log.w("Lanyu", "在线随机失败，尝试匹配的收藏")
+        library.favorites.filter { it.source in filter.active && filter.matches(it) }.shuffled().ifEmpty { throw e }
+    }
+}
+
+suspend fun LanyuApp.rotate(settings: Settings): Boolean {
+    val recent = library.recent
+    val choices = candidates(settings.rotationFilter, settings.useFavorites)
+    if (choices.isEmpty()) return false
+    // 先尝试未用过的壁纸。收藏很少时从最久未使用的开始，防止用尽后停止轮换。
+    val ordered = choices.sortedBy { photo ->
+        val index = recent.indexOf(photo.id)
+        if (index < 0) 0 else recent.size - index
+    }
+    for (photo in ordered.take(3)) {
+        try {
+            images.original(photo)
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            Log.w("Lanyu", "轮换原图不可用 ${photo.id}，尝试下一张 ${e.message}")
+            continue
+        }
+        currentCoroutineContext().ensureActive()
+        images.apply(photo, settings.screen)
+        return true
+    }
+    throw IOException("候选壁纸下载失败")
+}
+
+class RotationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as LanyuApp
+        val settings = app.library.settings()
+        if (!settings.automatic) return Result.success()
+        return try {
+            if (!app.rotate(settings)) Log.i("Lanyu", "轮换没有符合条件的图片，等待下一周期")
+            Result.success()
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            val retry = e is IOException && runAttemptCount < 2
+            Log.w("Lanyu", "轮换失败，重试=$retry ${e.message}")
+            if (retry) Result.retry() else Result.success()
+        }
+    }
+
+    companion object {
+        private const val TASK = "lanyu-wallpaper"
+
+        fun schedule(context: Context, settings: Settings) {
+            val manager = WorkManager.getInstance(context)
+            if (!settings.automatic) {
+                manager.cancelUniqueWork(TASK)
+                Log.i("Lanyu", "已取消定时换壁纸")
+                return
+            }
+            val interval = settings.minutes.toLong()
+            // 第一次到期再换图，调整间隔时重置倒计时，避免重复创建任务。
+            val builder = PeriodicWorkRequestBuilder<RotationWorker>(interval, TimeUnit.MINUTES)
+                .setInitialDelay(interval, TimeUnit.MINUTES)
+            if (!settings.useFavorites) {
+                builder.setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            }
+            manager.enqueueUniquePeriodicWork(TASK, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, builder.build())
+            Log.i("Lanyu", "启用定时换壁纸 间隔=$interval 分钟，收藏=${settings.useFavorites}")
+        }
+    }
+}

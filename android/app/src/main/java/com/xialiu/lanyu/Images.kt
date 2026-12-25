@@ -1,0 +1,182 @@
+package com.xialiu.lanyu
+
+import android.app.Application
+import android.app.WallpaperManager
+import android.content.ContentValues
+import android.content.res.Resources
+import android.graphics.BitmapFactory
+import android.graphics.Rect
+import android.provider.MediaStore
+import android.util.Log
+import android.webkit.MimeTypeMap
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.imageLoader
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import org.json.JSONObject
+
+class LanyuApp : Application(), ImageLoaderFactory {
+    val library by lazy { Library(getSharedPreferences("lanyu", MODE_PRIVATE)) }
+    val gallery by lazy { Gallery(this) }
+    val images by lazy { Images(this) }
+
+    override fun newImageLoader() = ImageLoader.Builder(this)
+        .okHttpClient(http)
+        .crossfade(180)
+        .respectCacheHeaders(false)
+        .build()
+}
+
+data class CacheInfo(val photos: List<Photo> = emptyList(), val bytes: Long = 0L)
+
+@OptIn(coil.annotation.ExperimentalCoilApi::class)
+class Images(private val app: LanyuApp) {
+    private val directory = File(app.cacheDir, "originals")
+    private val lock = Mutex()
+
+    // 用 URL 生成文件名，图库 ID 只用于去重，避免把远端文件名直接作为路径。
+    fun file(photo: Photo) = File(directory, UUID.nameUUIDFromBytes(photo.full.toByteArray()).toString())
+
+    private fun metadata(file: File) = File(directory, file.name + ".json")
+
+    private fun bounds(file: File): BitmapFactory.Options {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, options)
+        if (options.outWidth <= 0 || options.outHeight <= 0) throw IOException("图片格式无效")
+        return options
+    }
+
+    private fun originals() = directory.listFiles().orEmpty()
+        .filter { it.extension.isEmpty() }.sortedByDescending { it.lastModified() }
+
+    suspend fun info() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val files = originals()
+            val photos = files.mapNotNull { file ->
+                try {
+                    JSONObject(metadata(file).readText()).photo()
+                } catch (e: Exception) {
+                    Log.w("Lanyu", "缓存索引失效 ${e.message}")
+                    null
+                }
+            }
+            CacheInfo(photos, files.sumOf { it.length() } + (app.imageLoader.diskCache?.size ?: 0L))
+        }
+    }
+
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            app.imageLoader.memoryCache?.clear()
+            app.imageLoader.diskCache?.clear()
+            if (!directory.deleteRecursively()) throw IOException("清理缓存失败")
+            Log.i("Lanyu", "已清除图片缓存")
+        }
+    }
+
+    suspend fun original(photo: Photo): File = withContext(Dispatchers.IO) {
+        // 详情、保存和轮换共享原图。串行提交文件和索引，取消时只删除临时文件。
+        lock.withLock {
+            val dest = file(photo)
+            if (dest.isFile && metadata(dest).isFile) {
+                dest.setLastModified(System.currentTimeMillis())
+                return@withLock dest
+            }
+            directory.mkdirs()
+            val temp = File.createTempFile("download-", ".part", directory)
+            try {
+                Log.d("Lanyu", "下载原图 ${photo.source.label} ${photo.id}")
+                request(Request.Builder().url(photo.full), 90) { body ->
+                    temp.outputStream().use { output -> body.byteStream().copyTo(output) }
+                }
+                currentCoroutineContext().ensureActive()
+                bounds(temp)
+                metadata(dest).writeText(photo.json().toString())
+                if (!temp.renameTo(dest)) throw IOException("缓存写入失败")
+                // 原图缓存按最近访问保留约 384 MiB，收藏记录独立保存。
+                var size = dest.length()
+                for (old in originals()) {
+                    if (old == dest) continue
+                    size += old.length()
+                    if (size > 384L * 1024 * 1024 && old.delete()) metadata(old).delete()
+                }
+                dest
+            } finally {
+                temp.delete()
+                if (!dest.exists()) metadata(dest).delete()
+            }
+        }
+    }
+
+    suspend fun save(photo: Photo) = withContext(Dispatchers.IO) {
+        val file = original(photo)
+        val mime = bounds(file).outMimeType ?: throw IOException("无法识别原图")
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "jpg"
+        val resolver = app.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "Lanyu-${System.currentTimeMillis()}.$extension")
+            put(MediaStore.Images.Media.MIME_TYPE, mime)
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/岚屿")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        // 原文件流式写入，提交前对相册隐藏，失败时回收未完成的记录。
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("无法创建图片")
+        try {
+            file.inputStream().use { input ->
+                val output = resolver.openOutputStream(uri) ?: throw IOException("无法写入相册")
+                output.use { input.copyTo(it) }
+            }
+            currentCoroutineContext().ensureActive()
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            if (resolver.update(uri, values, null, null) != 1) throw IOException("相册提交失败")
+            Log.i("Lanyu", "原图已保存 ${photo.id}")
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+    }
+
+    suspend fun apply(photo: Photo, screen: Screen) = withContext(Dispatchers.IO) {
+        val manager = WallpaperManager.getInstance(app)
+        if (!manager.isWallpaperSupported || !manager.isSetWallpaperAllowed) {
+            throw SecurityException("系统限制了壁纸设置")
+        }
+        val file = original(photo)
+        val image = bounds(file)
+        val display = Resources.getSystem().displayMetrics
+        val crop = cropRect(image.outWidth, image.outHeight, display.widthPixels, display.heightPixels)
+        val flags = when (screen) {
+            Screen.Home -> WallpaperManager.FLAG_SYSTEM
+            Screen.Lock -> WallpaperManager.FLAG_LOCK
+            Screen.Both -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+        }
+        // 与沉浸预览相同的居中裁切。系统直接读取原始字节，无需在应用里分配整张大图。
+        lock.withLock {
+            currentCoroutineContext().ensureActive()
+            val id = file.inputStream().use { manager.setStream(it, crop, false, flags) }
+            if (id == 0) throw IOException("系统未能应用壁纸")
+            app.library.remember(photo)
+            Log.i("Lanyu", "壁纸已设置 ${screen.label} ${photo.id} id=$id")
+        }
+    }
+}
+
+private fun cropRect(width: Int, height: Int, screenWidth: Int, screenHeight: Int): Rect {
+    val ratio = screenWidth.toDouble() / screenHeight
+    val w = (height * ratio).roundToInt().coerceIn(1, width)
+    val h = (width / ratio).roundToInt().coerceIn(1, height)
+    val left = (width - w) / 2
+    val top = (height - h) / 2
+    return Rect(left, top, left + w, top + h)
+}

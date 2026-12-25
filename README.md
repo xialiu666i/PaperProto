@@ -2,22 +2,25 @@
 
 <img src="windows/assets/appicon.png" alt="岚屿图标" width="80">
 
-岚屿是一款用于浏览、收藏和更换壁纸的个人应用。iOS 版采用 SwiftUI，Windows 版采用 Rust 和原生 Win32 界面。两端都支持多源混搭、独立轮换和跟随系统外观。
+岚屿是一款用于浏览、收藏和更换壁纸的个人应用。Android、iOS 和 Windows 三端都支持混搭图库、独立轮换和跟随系统外观。Android 版采用 Kotlin 和 Jetpack Compose，iOS 版采用 SwiftUI，Windows 版采用 Rust 和原生 Win32 界面。
+
+## 下载与运行
+
+| 平台 | v0.5.1 安装包 | 安装方式 |
+|---|---|---|
+| Android 10 及以上 | [已签名 APK](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.1/Lanyu-Android-0.5.1.apk) | 在手机上打开 APK，按系统提示安装。 |
+| iOS 26 及以上 | [未签名 IPA](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.1/Lanyu-iOS-0.5.1-unsigned.ipa) | 用 AltStore、SideStore 或 Sideloadly 等工具以自己的 Apple ID 重签安装。 |
+| Windows x64 | [单文件 EXE](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.1/Lanyu-Windows-0.5.1-x64.exe) | 下载后直接运行。 |
+
+[最新正式版](https://github.com/xialiu666i/PaperProto/releases/latest) · [Android 构建说明](android/README.md) · [iOS 构建说明](#ios-构建与安装真机) · [Windows 构建说明](windows/README.md)
 
 ## 图库和筛选
 
 - **发现页**点击「混搭图库」可多选摄影、Wallhaven、维基精选、NASA、ESO 星空和大都会艺术。查看具体主题时临时使用 Wallhaven，切回「全部」恢复混搭。
 - **轮换图库**默认跟随发现页。在「设置」中选择在线随机，关闭「跟随发现页」即可为后台轮换单独勾选图库。独立轮换沿用清晰度和轮换比例，忽略发现页的主题。收藏模式只按比例和清晰度筛选。
-- **图源检测**会检查候选图、缩略图及大图文件头，隐藏本次不可用的来源。结果缓存 10 分钟，可随时点「重新检测」。检测过程保留已保存的选择。
+- **图源检测**会检查候选图、缩略图及大图文件头，取图时跳过暂不可用的来源。结果缓存 10 分钟，可随时点「重新检测」。检测过程保留已保存的选择。
 - **外观**默认跟随系统，也可以在设置中固定为浅色或深色。
 - **4K+** 按原图长边至少 3840 像素筛选。「最新」适用于支持时间排序的图库，馆藏按精选目录浏览。
-
-## 下载与运行
-
-在 [GitHub Releases](https://github.com/xialiu666i/PaperProto/releases/latest) 下载对应平台的附件。
-
-- **iOS 26 及以上**可下载未签名 IPA，用 AltStore、SideStore 或 Sideloadly 等工具以自己的 Apple ID 重签安装。也可以按下方说明用 Xcode 自行构建。
-- **Windows x64** 可直接运行单文件 EXE。自行构建见 [Windows 说明](windows/README.md)。
 
 ## 软件更新
 
@@ -25,9 +28,18 @@
 
 - **Windows** 单文件版点「立即更新」并确认后开始下载，可随时取消。校验文件大小和 SHA-256 后，岚屿会在原位置替换程序并重启，旧版保存在同目录的 `.lanyu-backup` 文件中。若目录不可写，可从发布页手动更新。
 - **iOS** 点「下载」获取新版 IPA，用原 Apple ID 和应用标识重签后覆盖安装。
-- **发布新版本**时使用 `vX.Y.Z` 标签，附件按 `Lanyu-Windows-X.Y.Z-x64.exe` 和 `Lanyu-iOS-X.Y.Z-unsigned.ipa` 命名。随包上传 `Lanyu-update.json` 作为 GitHub API 限流时的备用清单，保留该 Release 的 `tag_name`、`draft`、`prerelease` 和 `assets` 字段。每个附件包含 `name`、`size` 和 `digest`（`sha256:` 加十六进制摘要）。
+- **Android** 在「设置 → 关于岚屿」点「检查更新」。发现新版后点「下载」获取已签名 APK，打开文件即可覆盖安装。
+- **发布新版本**时使用 `vX.Y.Z` 标签，附件按 `Lanyu-Android-X.Y.Z.apk`、`Lanyu-iOS-X.Y.Z-unsigned.ipa` 和 `Lanyu-Windows-X.Y.Z-x64.exe` 命名。随包上传 `Lanyu-update.json` 作为 GitHub API 限流时的备用清单，保留该 Release 的 `tag_name`、`draft`、`prerelease` 和 `assets` 字段。每个附件包含 `name`、`size` 和 `digest`（`sha256:` 加十六进制摘要）。
 
 ## 界面预览
+
+### Android
+
+以下截图来自 Android 16 模拟器。更多界面见 [Android 版说明](android/README.md)。
+
+| 发现 · 浅色 | 发现 · 深色 | 锁屏预览 | 桌面预览 |
+|---|---|---|---|
+| ![浅色发现页](android/Screenshots/01-light.jpg) | ![深色发现页](android/Screenshots/02-dark.jpg) | ![锁屏预览](android/Screenshots/04-lock.jpg) | ![桌面预览](android/Screenshots/05-home.jpg) |
 
 ### Windows
 
@@ -42,6 +54,13 @@
 | ![](windows/Screenshots/01-feed.jpg) | ![](windows/Screenshots/02-detail.jpg) |
 | **外观与定时轮换** | **缓存与软件更新** |
 | ![](windows/Screenshots/03-settings.jpg) | ![](windows/Screenshots/04-appearance-cache.jpg) |
+
+## Android 版功能
+
+- **发现页**默认显示竖屏壁纸，下拉换一批，滑到底部自动翻页。轻点爱心可收藏，点「随机一张」会按当前比例和清晰度打开预览。
+- **详情页**可切换「原图 / 锁屏 / 桌面」，轻点图片可隐藏操作栏。回到「原图」点「设为壁纸」，选择桌面、锁屏或同时设置两处。
+- 在「设置」中选择在线随机或我的收藏，指定「应用到」和「轮换比例」。开启**定时换壁纸**后，可选 30 分钟或 1、2、4、6、12、24 小时。首次更换在所选间隔后执行，省电模式下可能延迟。点「立即换一张」可直接按轮换设置换图。
+- **保存原图**会将文件存入相册的「岚屿」目录。「设置 → 壁纸库」可查看已缓存图片，清理缓存后仍可从收藏中重新下载。
 
 ## iOS 版功能
 
@@ -93,6 +112,11 @@ App 设置页的「自动换壁纸」卡片里有 4 步引导；`.shortcut` 文�
 
 ```
 PaperProto/
+├── android/                        # Android 版（Kotlin / Jetpack Compose）
+│   ├── app/src/main/               # 图库、界面、原图缓存、壁纸设置与定时轮换
+│   ├── app/src/test/               # 筛选、混排、轮换与版本比较测试
+│   ├── Screenshots/                # Android 版界面截图
+│   └── README.md                   # 构建、安装和签名说明
 ├── windows/                        # Windows 版（Rust / Win32）
 │   ├── src/                        # 托盘、轮换任务、界面、图库和系统服务
 │   ├── Screenshots/                # Windows 版界面截图
@@ -101,6 +125,7 @@ PaperProto/
 ├── project.yml                     # XcodeGen 配置（把 DEVELOPMENT_TEAM / bundle id 换成你自己的）
 ├── Design/make_icon.py             # 从 iOS 图标母版导出应用内标志及 Windows ICO
 ├── Design/make_shortcut.py         # 生成两条快捷指令（未签名，auto / set）
+├── Resources/gallery.json          # 三端共享的 ESO 星空与大都会艺术图录
 ├── Resources/lanyu-auto.shortcut  # 已签名的内置快捷指令（随机自动换）
 ├── Resources/lanyu-set.shortcut   # 已签名的内置快捷指令（一键设当前这张）
 └── PaperProto/
