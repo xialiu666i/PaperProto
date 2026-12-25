@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "PaperProto/Assets.xcassets"
 MASTER = ASSETS / "AppIcon.appiconset/appicon.png"
 BRAND = ASSETS / "Brand.imageset/brand.png"
-WINDOWS = ROOT / "windows/PaperProto.Windows/Assets"
+WINDOWS = ROOT / "windows/assets"
 
 SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 CORNER_RATIO = 0.225  # 圆角半径占边长的比例，接近 iOS 图标的观感

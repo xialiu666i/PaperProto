@@ -2,7 +2,7 @@
 
 ## 1. 目标与范围
 
-使用 WPF 和 .NET 8 提供桌面壁纸浏览、收藏、原图缓存、托盘和定时轮换。构建与发布步骤见 [Windows 说明](windows/README.md)。
+使用 Rust 和原生 Win32 接口 提供桌面壁纸浏览、收藏、原图缓存、托盘和定时轮换。构建与发布步骤见 [Windows 说明](windows/README.md)。
 
 ## 2. 图标与布局
 
@@ -10,7 +10,7 @@
 
 ## 3. 在线图库与筛选
 
-- 发现页和在线轮换各自保存图库选择，轮换默认跟随发现页。轮换时每个有匹配结果的图库提供一张随机候选。
+- 发现页和在线轮换各自保存图库选择，轮换默认跟随发现页。轮换时打乱已选图库，依次寻找符合条件且近期没有用过的图片。
 - 维基共享资源与 NASA 使用在线列表，ESO 与大都会艺术从共享的 Resources/gallery.json 读取官方图片链接、尺寸和署名。
 - 选择器打开时检查列表及缩略图和原图的文件头，保留十分钟结果，可手动重试。检测时忽略筛选条件。
 
@@ -29,30 +29,18 @@
 
 ### 4.1 设置壁纸
 
-1. 先把原图（`urls.full`）下载到本地缓存：`%LOCALAPPDATA%\PaperProto\wallpapers\<photoId>.jpg`（已是 .jpg 就直接落盘；其它格式可先用 GDI+/WIC 转 jpg/png）
-2. 填充方式（居中裁剪铺满）：注册表
-   `HKCU\Control Panel\Desktop`：`WallpaperStyle = "10"`（10=填充，6=适应，2=拉伸），`TileWallpaper = "0"`
-3. 调用 Win32：
-   ```csharp
-   [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-   static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
-   const uint SPI_SETDESKWALLPAPER = 0x0014, SPIF_UPDATEINIFILE = 0x01, SPIF_SENDCHANGE = 0x02;
-   SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, path, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
-   ```
-4. **多屏**（每屏同一张 / 每屏不同 / 统一）：Windows 8.1+ COM 接口 `IDesktopWallpaper`
-   - CLSID `{C2CF3110-460E-4FC1-B9D0-8A9C0C9CC4BD}`，IID `{B92B56A9-8B55-4E14-9A89-0199BBB6F93B}`（用 `[ComImport]` 声明）
-   - `SetWallpaper(monitorID, path)`：`monitorID = null` 表示所有屏同一张；`GetMonitorDevicePathCount()` / `GetMonitorDevicePathAt(i)` 枚举每屏；`SetPosition(DESKTOP_WALLPAPER_POSITION.Fill)` 设填充
-   - 实现前先用 Windows SDK 头文件/文档核对一下 GUID 与方法签名（不同 Windows SDK 版本可能有细节差异）
-5. 失败重试一次；成功后可弹托盘通知（可选）或播放轻微动画反馈
+1. 原图流式下载到缓存中的临时文件，验证格式后原子替换。非 JPEG 文件转成同分辨率的 JPEG。
+2. 将 WallpaperStyle 设置为 10、TileWallpaper 设置为 0，采用居中填充。
+3. 统一多屏时先调用 IDesktopWallpaper.SetWallpaper，使用空显示器 ID。单屏和兼容路径使用 SystemParametersInfoW。设置失败重试一次。
+4. 成功后更新历史记录和上次成功时间，按设置同步系统配色。
 
-### 4.2 自动换壁纸（Windows 没有 iOS 的快捷指令限制）
+### 4.2 登录、托盘与定时轮换
 
-- 托盘常驻（`H.NotifyIcon.Wpf` 或 `UseWindowsForms` + `NotifyIcon`），关闭主窗口 → 最小化到托盘；托盘菜单：显示主窗口 / 立即换一张 / 暂停自动换壁纸（勾选）/ 退出
-- 间隔设置：每 30 分钟 / 1 / 2 / 4 / 6 / 12 / 24 小时（`DispatcherTimer` 或 `PeriodicTimer`）；到点执行：按当前「随机来源」取一张 → 下载原图 → 设为桌面壁纸 → 记录到历史（最近 50 条 id，避免连续重复）
-- 随机来源：在线随机 / 我的收藏；比例可选不限、横屏、竖屏或超宽屏，默认不限
-- 开机自启：勾选时写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，值 `PaperProto` = `"<exe 完整路径>"`（取消则删除）
-- 单实例：`Mutex`（`Global\PaperProto` 或本地命名），二次启动时唤起已有窗口
-- 睡眠唤醒/长时间倒计时：优先用减法的记录时间戳判断是否到期（`lastChangeAt + interval <= now`），避免睡醒后计时器漂移
+- 当前用户登录项使用原来的 PaperProto 名称，命令为带引号的可执行文件路径和 --startup。关闭自启会删除该项。
+- 托盘和图库分别通过本地命名互斥量保证单实例。手动启动会唤起图库，关闭图库释放整个界面进程。
+- 到期时间由上次成功时间和间隔计算。Win32 定时器到点后启动低优先级短任务。停用或暂停时撤销定时器，唤醒和系统时间变化后重新计算，逾期只补换一次。
+- 同时只允许运行一个轮换任务。任务在应用前复核筛选条件，失败后等待两分钟再试。保留最近 50 个 ID。
+- 托盘菜单支持打开窗口、立即更换、暂停和恢复轮换、退出。
 
 ## 5. 界面与交互
 
@@ -80,6 +68,6 @@
 - [ ] 详情页显示大图、精确分辨率、作者，可保存到本地
 - [ ] 收藏 / 取消收藏持久化；已缓存列表可预览与设为壁纸；清除缓存生效
 - [ ] 随机按钮可用（来源、方向筛选生效）；网络失败回退匹配的收藏、有错误提示可重试
-- [ ] 托盘菜单可用，关闭窗口最小化到托盘；自动换壁纸按间隔触发并可暂停
+- [ ] 托盘菜单可用，关闭窗口后只保留托盘进程；自动换壁纸按间隔触发并可暂停
 - [ ] 开机自启勾选/取消正确写入/删除注册表项；二次启动唤起已有窗口
-- [ ] `dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true` 产出可运行 exe
+- [ ] `windows/publish.ps1` 产出可运行 exe

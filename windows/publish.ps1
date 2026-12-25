@@ -1,18 +1,12 @@
-﻿# 发布 Windows 单文件 exe（自包含 .NET 运行时，无需另装 SDK）
-# 用法：powershell -ExecutionPolicy Bypass -File windows\publish.ps1
+﻿# 发布 Windows x64 原生单文件。安装 Rust MSVC 工具链和 Windows SDK 后运行本脚本。
 $ErrorActionPreference = "Stop"
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$proj = Join-Path $here "PaperProto.Windows\PaperProto.Windows.csproj"
-$out  = Join-Path $here "dist\win-x64"
+$target = "x86_64-pc-windows-msvc"
+$manifest = Join-Path $PSScriptRoot "Cargo.toml"
+$buildDir = Join-Path $PSScriptRoot "target"
+$out = Join-Path $PSScriptRoot "dist\win-x64"
 
-dotnet publish $proj -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true `
-  -p:EnableCompressionInSingleFile=false `
-  -p:DebugType=none `
-  -o $out
-
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit $LASTEXITCODE)" }
-Get-ChildItem $out | Select-Object Name, Length
-Write-Host ""
-Write-Host ("Output: " + (Join-Path $out "岚屿.exe"))
+cargo build --release --locked --target $target --manifest-path $manifest --target-dir $buildDir
+if ($LASTEXITCODE -ne 0) { throw "cargo build failed (exit $LASTEXITCODE)" }
+New-Item -ItemType Directory -Path $out -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $buildDir "$target\release\lanyu.exe") -Destination (Join-Path $out "岚屿.exe") -Force
+Get-Item -LiteralPath (Join-Path $out "岚屿.exe") | Select-Object FullName, Length

@@ -1,0 +1,377 @@
+use crate::{data, log, shell, system};
+use anyhow::{ensure, Result};
+use std::{
+    env,
+    process::Command,
+    ptr::{null, null_mut},
+    time::{Duration, Instant},
+};
+use windows_sys::{
+    core::{w, PCWSTR},
+    Win32::{
+        Foundation::*,
+        System::{LibraryLoader::GetModuleHandleW, Threading::*},
+        UI::{HiDpi::*, WindowsAndMessaging::*},
+    },
+};
+
+const TRAY: PCWSTR = w!("Lanyu.Tray");
+pub const WINDOW: PCWSTR = w!("Lanyu.Gallery");
+const CALLBACK: u32 = WM_APP + 1;
+const TRAY_EVENT: u32 = WM_APP + 13;
+const OPEN: u32 = WM_APP + 2;
+pub const RELOAD: u32 = WM_APP + 3;
+pub const CHANGE: u32 = WM_APP + 4;
+const DONE: u32 = WM_APP + 5;
+pub const EXIT: u32 = WM_APP + 6;
+const RESUME: u32 = WM_APP + 7;
+pub const SHOW: u32 = WM_APP + 8;
+pub const UPDATED: u32 = WM_APP + 9;
+const REFRESH_ICONS: u32 = WM_APP + 10;
+pub const READY: u32 = WM_APP + 11;
+pub const IPC_ROTATE_STARTED: u32 = WM_APP + 12;
+
+pub fn post(hwnd: HWND, msg: u32, value: usize) {
+    if !hwnd.is_null() {
+        unsafe {
+            PostMessageW(hwnd, msg, value, 0);
+        }
+    }
+}
+pub fn tray_command(msg: u32) {
+    post(unsafe { FindWindowW(TRAY, null()) }, msg, 0);
+}
+fn tell_ui(msg: u32, value: usize) {
+    post(unsafe { FindWindowW(WINDOW, null()) }, msg, value);
+}
+
+pub struct Instance(HANDLE);
+impl Drop for Instance {
+    fn drop(&mut self) {
+        unsafe {
+            CloseHandle(self.0);
+        }
+    }
+}
+pub fn instance(name: PCWSTR) -> Result<Option<Instance>> {
+    unsafe {
+        let h = CreateMutexW(null(), 0, name);
+        let exists = GetLastError() == ERROR_ALREADY_EXISTS;
+        ensure!(!h.is_null(), "创建单实例锁失败");
+        let handle = Instance(h);
+        Ok((!exists).then_some(handle))
+    }
+}
+pub fn wait_exit(pid: u32) {
+    unsafe {
+        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if !h.is_null() {
+            WaitForSingleObject(h, 30_000);
+            CloseHandle(h);
+        }
+    }
+}
+pub unsafe fn create(
+    class: PCWSTR,
+    proc: WNDPROC,
+    style: u32,
+    ex: u32,
+    bounds: [i32; 4],
+) -> Result<HWND> {
+    let module = GetModuleHandleW(null());
+    let wc = WNDCLASSW {
+        lpfnWndProc: proc,
+        hInstance: module,
+        lpszClassName: class,
+        hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+        ..Default::default()
+    };
+    ensure!(RegisterClassW(&wc) != 0, "注册窗口类失败");
+    let [x, y, width, height] = bounds;
+    let hwnd = CreateWindowExW(
+        ex,
+        class,
+        w!("岚屿"),
+        style,
+        x,
+        y,
+        width,
+        height,
+        null_mut(),
+        null_mut(),
+        module,
+        null(),
+    );
+    ensure!(!hwnd.is_null(), "创建窗口失败");
+    Ok(hwnd)
+}
+
+// Explorer 通过同步广播通知托盘重建，转成队列消息后再和计时器一起处理。
+static RECREATED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+unsafe extern "system" fn tray_proc(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> isize {
+    match msg {
+        WM_POWERBROADCAST | WM_TIMECHANGE => post(hwnd, RESUME, 0),
+        WM_DISPLAYCHANGE | WM_DPICHANGED => post(hwnd, REFRESH_ICONS, 0),
+        WM_CLOSE => post(hwnd, EXIT, 0),
+        WM_ENDSESSION if wp != 0 => post(hwnd, EXIT, 0),
+        id if RECREATED.get() == Some(&id) && id != 0 => post(hwnd, REFRESH_ICONS, 0),
+        CALLBACK => {
+            PostMessageW(hwnd, TRAY_EVENT, wp, lp);
+        }
+        WM_DESTROY => PostQuitMessage(0),
+        _ => return DefWindowProcW(hwnd, msg, wp, lp),
+    }
+    0
+}
+fn open_ui() {
+    let hwnd = unsafe { FindWindowW(WINDOW, null()) };
+    if hwnd.is_null() {
+        if let Err(e) = env::current_exe().and_then(|exe| Command::new(exe).arg("--ui").spawn()) {
+            log(&format!("打开界面失败：{e}"));
+        }
+    } else {
+        post(hwnd, SHOW, 0);
+    }
+}
+
+// 常驻端只保留窗口句柄和一次到期时间。定时器未开启或暂停时不设任何周期性唤醒。
+struct Scheduler {
+    hwnd: HWND,
+    running: bool,
+    retry: Option<Instant>,
+}
+impl Scheduler {
+    fn schedule(&self) {
+        unsafe {
+            KillTimer(self.hwnd, 1);
+        }
+        if self.running {
+            return;
+        }
+        let now = chrono::Utc::now().timestamp();
+        let delay = match data::settings() {
+            Ok(s) => s.delay(now),
+            Err(e) => {
+                log(&format!("读取轮换设置失败：{e}"));
+                Some(Duration::from_secs(120))
+            }
+        };
+        if let Some(mut delay) = delay {
+            if let Some(retry) = self.retry {
+                delay = delay.max(retry.saturating_duration_since(Instant::now()));
+            }
+            let ms = delay.as_millis().clamp(1000, 0x7fff_ffff) as u32;
+            if unsafe { SetTimer(self.hwnd, 1, ms, None) } == 0 {
+                log("设置轮换定时器失败");
+            }
+        }
+    }
+    fn start(&mut self, manual: bool) {
+        if self.running {
+            tell_ui(IPC_ROTATE_STARTED, 0);
+            return;
+        }
+        unsafe {
+            KillTimer(self.hwnd, 1);
+        }
+        if !manual {
+            let due = data::settings()
+                .ok()
+                .and_then(|s| s.delay(chrono::Utc::now().timestamp()));
+            if due != Some(Duration::ZERO) {
+                self.schedule();
+                return;
+            }
+        }
+        // 下载、原图解码和取色在短任务完成后由系统整体回收。只有任务运行时需要等待线程。
+        let mode = if manual { "--now" } else { "--rotate" };
+        match env::current_exe().and_then(|exe| Command::new(exe).arg(mode).spawn()) {
+            Ok(mut child) => {
+                self.running = true;
+                tell_ui(IPC_ROTATE_STARTED, 0);
+                let hwnd = self.hwnd as usize;
+                std::thread::spawn(move || {
+                    let ok = child.wait().is_ok_and(|s| s.success());
+                    post(hwnd as HWND, DONE, usize::from(ok));
+                });
+            }
+            Err(e) => {
+                log(&format!("启动轮换失败：{e}"));
+                self.finish(false);
+            }
+        }
+    }
+    fn finish(&mut self, ok: bool) {
+        self.running = false;
+        self.retry = (!ok).then(|| Instant::now() + Duration::from_secs(120));
+        tell_ui(UPDATED, if ok { 1 } else { 2 });
+        if !ok {
+            log("轮换未完成，已设置两分钟退避");
+        }
+        self.schedule();
+    }
+}
+
+pub fn run(background: bool) -> Result<()> {
+    let Some(_guard) = instance(w!("Local\\PaperProto.Windows.SingleInstance"))? else {
+        if !background {
+            for _ in 0..30 {
+                let hwnd = unsafe { FindWindowW(TRAY, null()) };
+                if !hwnd.is_null() {
+                    post(hwnd, OPEN, 0);
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        return Ok(());
+    };
+    let s = data::settings()?;
+    if s.auto_start {
+        if let Err(e) = system::startup(true) {
+            log(&format!("自启路径同步失败：{e}"));
+        }
+    }
+    drop(s);
+    unsafe {
+        let hwnd = create(
+            TRAY,
+            Some(tray_proc),
+            WS_OVERLAPPED,
+            WS_EX_TOOLWINDOW,
+            [0; 4],
+        )?;
+        let mut icons = shell::window_icons(hwnd);
+        let mut version = shell::tray(hwnd, icons.small, CALLBACK);
+        let recreated = RegisterWindowMessageW(w!("TaskbarCreated"));
+        let _ = RECREATED.set(recreated);
+        if version == 0 {
+            log("托盘尚未就绪，等待任务栏重建");
+            SetTimer(hwnd, 2, 5000, None);
+        }
+        let mut scheduler = Scheduler {
+            hwnd,
+            running: false,
+            retry: None,
+        };
+        scheduler.schedule();
+        if !background {
+            open_ui();
+        }
+        log(if background {
+            "托盘轻量启动"
+        } else {
+            "托盘已启动"
+        });
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+            match msg.message {
+                WM_TIMER if msg.wParam == 1 => scheduler.start(false),
+                WM_TIMER if msg.wParam == 2 => {
+                    KillTimer(hwnd, 2);
+                    version = shell::tray(hwnd, icons.small, CALLBACK);
+                    if version == 0 {
+                        log("托盘图标暂时不可用");
+                    }
+                }
+                OPEN => open_ui(),
+                RELOAD => {
+                    scheduler.schedule();
+                    tell_ui(UPDATED, 0);
+                }
+                RESUME => scheduler.schedule(),
+                CHANGE => scheduler.start(true),
+                DONE => {
+                    scheduler.finish(msg.wParam == 1);
+                    if FindWindowW(WINDOW, null()).is_null() {
+                        shell::balloon(
+                            hwnd,
+                            "岚屿",
+                            if msg.wParam == 1 {
+                                "已更换桌面壁纸"
+                            } else {
+                                "暂时没有可用的匹配壁纸"
+                            },
+                        );
+                    }
+                }
+                CALLBACK | TRAY_EVENT => {
+                    let event = msg.lParam as u32 & 0xffff;
+                    if matches!(event, WM_LBUTTONDBLCLK | 0x401 | 0x405) {
+                        open_ui();
+                    }
+                    if event
+                        == if version == 4 {
+                            WM_CONTEXTMENU
+                        } else {
+                            WM_RBUTTONUP
+                        }
+                    {
+                        let paused = data::settings().is_ok_and(|s| s.auto_change_paused);
+                        match shell::tray_menu(hwnd, paused) {
+                            1 => open_ui(),
+                            2 => scheduler.start(true),
+                            3 => {
+                                if let Err(e) =
+                                    data::change(|s| s.auto_change_paused = !s.auto_change_paused)
+                                {
+                                    log(&e.to_string());
+                                }
+                                post(hwnd, RELOAD, 0);
+                            }
+                            4 => break,
+                            _ => {}
+                        }
+                    }
+                }
+                id if id == REFRESH_ICONS || id == recreated => {
+                    icons = shell::window_icons(hwnd);
+                    version = shell::tray(hwnd, icons.small, CALLBACK);
+                }
+                EXIT => break,
+                _ => {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            }
+        }
+        tell_ui(WM_CLOSE, 0);
+        KillTimer(hwnd, 1);
+        shell::tray(hwnd, null_mut(), CALLBACK);
+        DestroyWindow(hwnd);
+    }
+    Ok(())
+}
+pub fn start() -> Result<()> {
+    let args: Vec<String> = env::args().collect();
+    let mode = args.get(1).map(String::as_str).unwrap_or("");
+    if matches!(mode, "--rotate" | "--now") {
+        unsafe {
+            SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+        }
+        return system::rotate(mode == "--rotate");
+    }
+    let updated = mode == "--after-update";
+    if updated {
+        for arg in args.iter().skip(2).take(2) {
+            if let Ok(pid) = arg.parse() {
+                wait_exit(pid);
+            }
+        }
+    }
+    shell::init_shell(updated);
+    unsafe {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+    if mode == "--ui" {
+        return crate::ui::run();
+    }
+    run(mode == "--startup")
+}
+pub fn tray_pid() -> u32 {
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(FindWindowW(TRAY, null()), &mut pid);
+    }
+    pid
+}

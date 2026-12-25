@@ -1,8 +1,8 @@
 # 岚屿
 
-<img src="windows/PaperProto.Windows/Assets/appicon.png" alt="岚屿图标" width="80">
+<img src="windows/assets/appicon.png" alt="岚屿图标" width="80">
 
-岚屿是一款用于浏览、收藏和更换壁纸的个人应用。iOS 版采用 SwiftUI，Windows 版采用 WPF、.NET 8 和 Rust。两端都支持多源混搭、独立轮换和跟随系统外观。
+岚屿是一款用于浏览、收藏和更换壁纸的个人应用。iOS 版采用 SwiftUI，Windows 版采用 Rust 和原生 Win32 界面。两端都支持多源混搭、独立轮换和跟随系统外观。
 
 ## 图库和筛选
 
@@ -17,7 +17,7 @@
 在 [GitHub Releases](https://github.com/xialiu666i/PaperProto/releases/latest) 下载对应平台的附件。
 
 - **iOS 26 及以上**可下载未签名 IPA，用 AltStore、SideStore 或 Sideloadly 等工具以自己的 Apple ID 重签安装。也可以按下方说明用 Xcode 自行构建。
-- **Windows x64** 可直接运行单文件 EXE，已包含 .NET 运行时。自行构建见 [Windows 说明](windows/README.md)。
+- **Windows x64** 可直接运行单文件 EXE。自行构建见 [Windows 说明](windows/README.md)。
 
 ## 软件更新
 
@@ -31,16 +31,16 @@
 
 ### Windows
 
-以下为 CrossOver 环境中的 WPF 离屏渲染，示例来自 ESO、大都会艺术博物馆和 Wallhaven。
+以下是 Rust 客户端在 CrossOver 中的实际界面。
 
-| 浅色 · 星空与艺术混搭 | 深色 · 星空与艺术混搭 |
+| 浅色 · 自然 | 深色 · 自然 |
 |---|---|
 | ![](windows/Screenshots/05-light.jpg) | ![](windows/Screenshots/06-dark.jpg) |
 
-| 发现（自然 · 超宽屏 · 4K+） | 详情页（保存到本地 / 设为桌面壁纸） |
+| 发现（摄影与 Wallhaven · 超宽屏） | 详情页（保存到本地 / 设为桌面壁纸） |
 |---|---|
 | ![](windows/Screenshots/01-feed.jpg) | ![](windows/Screenshots/02-detail.jpg) |
-| **设置（超宽屏自动轮换）** | **外观（主题色跟随壁纸 · 同步 Windows 主题色）· 壁纸库 / 缓存位置** |
+| **设置（超宽屏自动轮换）** | **缓存与软件更新** |
 | ![](windows/Screenshots/03-settings.jpg) | ![](windows/Screenshots/04-appearance-cache.jpg) |
 
 ## iOS 版功能
@@ -93,8 +93,8 @@ App 设置页的「自动换壁纸」卡片里有 4 步引导；`.shortcut` 文�
 
 ```
 PaperProto/
-├── windows/                        # Windows 版（WPF、.NET 8、Rust）
-│   ├── PaperProto.Windows/         # 源码：Models / Services / ViewModels / Controls / Views / Themes
+├── windows/                        # Windows 版（Rust / Win32）
+│   ├── src/                        # 托盘、轮换任务、界面、图库和系统服务
 │   ├── Screenshots/                # Windows 版界面截图
 │   ├── publish.ps1                 # 发布单文件 exe（windows\dist\win-x64\岚屿.exe）
 │   └── README.md                   # Windows 版说明（功能 / 构建 / 数据位置 / 代码结构）
@@ -164,24 +164,23 @@ xcrun devicectl device process launch --device <你的设备UDID> com.xialiu.Pap
 
 ## Windows 版
 
-Windows 桌面版使用 WPF 和 .NET 8，Rust 负责瀑布流布局、可见范围、图片缩放尺寸和壁纸主色计算。
+Windows 桌面版由 Rust 实现。启用「设置 → 开机自启」后，登录只运行托盘进程。开启「定时换壁纸」并选好间隔后，程序到点启动一次换图任务，完成后任务退出。双击托盘可打开图库，关闭窗口后界面进程退出，托盘继续计时。
 
 - **带鱼屏**可在「发现 → 超宽屏」浏览 21:9 和 32:9 壁纸。选择「设置 → 自动换壁纸 → 轮换比例 → 超宽屏」后，定时轮换和「立即换一张」会按超宽主屏的比例选图。收藏和在线图库使用相同的匹配规则。没有合适图片时保留当前桌面。
 - **发现页**显示自适应多列瀑布流，顶部可选「全部 / 横屏 / 竖屏 / 超宽屏」。「随机一张」按设置中的来源取图。「换一批」随机选择 1–24 页，重启后保留上次的起始页。触底自动加载下一页；`Ctrl+R` 刷新
-- **卡片与详情**：4K / 5K 角标（4K 白色、5K 青柠色）、心形收藏、hover「设为壁纸」；详情页先 small 预览再原图，显示精确分辨率，可**保存到本地**（默认「图片」文件夹）、**设为桌面壁纸**、收藏、打开原图链接，`←` / `→` 切图、`Esc` 返回
+- **卡片与详情**：4K / 5K 角标（4K 白色、5K 青柠色）、心形收藏、hover「设为壁纸」；详情页先展示已加载的缩略图再切换到原图预览，显示精确分辨率，可**保存到本地**、**设为桌面壁纸**、收藏、打开原图链接，`←` / `→` 切图、`Esc` 返回
 - **主题色跟随壁纸**：从当前桌面壁纸提取主色（按色相分桶、饱和度 × 明度加权），应用到开关、分段选中项、主按钮、侧栏选中项、标题栏氛围光；更换壁纸（App 内或系统里）后自动更新，设置 → 外观 可查看色值 / 重新提取
 - **同步 Windows 主题色**默认开启。手动或自动换图时，岚屿会把壁纸主色写入 Windows 的「个性化 → 颜色」。在岚屿「设置 → 外观」关闭同步可恢复原配色及自动取色设置。任务栏、开始菜单和窗口边框是否着色由 Windows 的显示选项决定。
-- **自绘标题栏**：窗口顶部与侧栏 / 内容区融为一体（无系统灰色标题栏），标题栏带壁纸主题色氛围光；自绘最小化 / 最大化 / 关闭按钮，支持拖拽、双击最大化、贴边分屏、最大化不遮挡任务栏
 - **设为桌面壁纸**：注册表填充方式 + `IDesktopWallpaper`（**多屏：所有显示器显示同一张**）/ `SystemParametersInfo` 兜底，失败自动重试
 - **自动换壁纸**：托盘常驻，按间隔（30 分钟 / 1 / 2 / 4 / 6 / 12 / 24 小时）后台自动更换；比例（不限 / 横屏 / 竖屏 / 超宽屏）、随机来源（在线图库 / 我的收藏）、最近 50 条历史去重、失败退避；用「上次更换时间 + 间隔」判断到期，睡眠唤醒不漂移
-- **托盘**：双击显示主窗口；右键菜单「打开岚屿 / 立即换一张 / 暂停自动换壁纸（勾选）/ 退出」；点关闭按钮最小化到托盘继续运行
+- **托盘**：双击显示主窗口；右键菜单「打开岚屿 / 立即换一张 / 暂停自动换壁纸（勾选）/ 退出」；关闭窗口后由托盘继续计时
 - **壁纸库**：收藏、已缓存图片（可预览 / 收藏 / 一键设壁纸）、图片缓存大小与清除、清空收藏；**缓存位置可更改**（支持跨盘，更改时自动迁移已缓存文件并修正桌面壁纸路径，可一键恢复默认 `%LOCALAPPDATA%\PaperProto`）
 - **其他**：开机自启（HKCU Run）、单实例（二次启动唤起已有窗口）、窗口位置 / 大小记忆
 
-从源码构建需要 .NET 8 SDK、Rust 的 x64 MSVC 工具链和 Visual Studio C++ 生成工具。在仓库根目录运行下列命令。
+从源码构建需要 Rust 的 x64 MSVC 工具链、Visual Studio C++ 生成工具和 Windows SDK。在仓库根目录运行以下命令。
 
 ```powershell
-dotnet run --project windows\PaperProto.Windows -c Release
+cargo run --release --locked --manifest-path windows\Cargo.toml
 # 或发布单文件 exe
 powershell -ExecutionPolicy Bypass -File windows\publish.ps1
 ```
