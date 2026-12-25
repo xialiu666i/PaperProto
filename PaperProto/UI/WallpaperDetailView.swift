@@ -17,6 +17,7 @@ struct WallpaperDetailView: View {
     @EnvironmentObject private var library: LibraryStore
 
     @State private var mode: PreviewMode
+    @State private var controlsHidden = false
     @State private var activeSheet: ActiveSheet?
     @State private var saveState: WallpaperSaveState = .idle
     @State private var saveError: String?
@@ -57,19 +58,55 @@ struct WallpaperDetailView: View {
         ZStack {
             Lanyu.canvas.ignoresSafeArea()
 
-            wallpaperContent
-                .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                topBar
-                Spacer(minLength: 0)
-                bottomArea
+            // 三种模式共享一次加载，锁屏和桌面用同一居中裁剪，切换时壁纸不会闪烁。
+            GeometryReader { proxy in
+                RemoteImage(url: photo.fullURL ?? photo.previewURL,
+                            contentMode: mode == .original ? .fit : .fill, onLoaded: recordCached) {
+                    Color(hex: photo.color) ?? Color(white: 0.08)
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .clipped()
+                .overlay {
+                    if mode != .original {
+                        LinearGradient(stops: [.init(color: .black.opacity(0.34), location: 0),
+                                               .init(color: .clear, location: 0.38)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                }
             }
-            .padding(.horizontal, 16)
+            .ignoresSafeArea()
+
+            if mode != .original {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { controlsHidden.toggle() }
+                } label: {
+                    Color.clear.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(controlsHidden ? "显示预览切换栏" : "隐藏预览切换栏")
+            }
+
+            switch mode {
+            case .original:
+                VStack(spacing: 0) {
+                    topBar
+                    Spacer(minLength: 0)
+                    bottomArea
+                }
+                .padding(.horizontal, 16)
+            case .lock:
+                LockScreenPreview { previewControls }
+            case .home:
+                HomeScreenPreview(controlsHidden: controlsHidden) { previewControls }
+            }
 
             if showSavedToast {
                 savedToast
             }
+        }
+        .statusBarHidden(mode == .lock)
+        .onChange(of: mode) { _, newMode in
+            print("[岚屿] 壁纸预览切换到\(newMode.rawValue)")
         }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
@@ -127,18 +164,11 @@ struct WallpaperDetailView: View {
 
     // MARK: - 壁纸内容
 
-    @ViewBuilder
-    private var wallpaperContent: some View {
-        switch mode {
-        case .original:
-            RemoteImage(url: photo.fullURL ?? photo.previewURL, contentMode: .fit, onLoaded: recordCached) {
-                Color(hex: photo.color) ?? Color(white: 0.08)
-            }
-        case .lock:
-            LockScreenPreview(photo: photo, onImageLoaded: recordCached)
-        case .home:
-            HomeScreenPreview(photo: photo, onImageLoaded: recordCached)
-        }
+    private var previewControls: some View {
+        modePicker
+            .opacity(controlsHidden ? 0 : 1)
+            .allowsHitTesting(!controlsHidden)
+            .accessibilityHidden(controlsHidden)
     }
 
     /// 原图加载成功（已写入本地缓存）后记入「已缓存图片」
@@ -177,25 +207,19 @@ struct WallpaperDetailView: View {
 
     // MARK: - 底部操作区
 
-    @ViewBuilder
     private var bottomArea: some View {
-        if mode == .original {
-            VStack(spacing: 14) {
-                infoRow
-                modePicker
-                actionRow
-            }
-            .padding(16)
-            .background(Lanyu.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(.primary.opacity(0.1), lineWidth: 1)
-            }
-            .padding(.bottom, 8)
-        } else {
+        VStack(spacing: 14) {
+            infoRow
             modePicker
-                .padding(.bottom, 12)
+            actionRow
         }
+        .padding(16)
+        .background(Lanyu.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(.primary.opacity(0.1), lineWidth: 1)
+        }
+        .padding(.bottom, 8)
     }
 
     private var infoRow: some View {
@@ -240,12 +264,14 @@ struct WallpaperDetailView: View {
                 } label: {
                     Text(item.rawValue)
                         .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                         .foregroundStyle(mode == item ? Color.black : Color.white.opacity(0.85))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .background {
                             if mode == item {
-                                Capsule().fill(Lanyu.lime)
+                                Capsule().fill(mode == .original ? Lanyu.lime : Color.white)
                             }
                         }
                 }
@@ -253,10 +279,7 @@ struct WallpaperDetailView: View {
             }
         }
         .padding(4)
-        .background(.black.opacity(0.58), in: Capsule())
-        .overlay {
-            Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 1)
-        }
+        .glassEffect(.clear.tint(.black.opacity(0.52)), in: Capsule())
     }
 
     private var actionRow: some View {

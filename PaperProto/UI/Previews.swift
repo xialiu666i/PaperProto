@@ -1,172 +1,226 @@
 import SwiftUI
 
-/// 锁屏效果预览：模拟灵动岛、日期时间、底部快捷按钮
-struct LockScreenPreview: View {
-    let photo: PaperPhoto
-    var onImageLoaded: (() -> Void)? = nil
-
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "M月d日 EEEE"
-        return formatter
-    }()
+/// 只叠加系统元素。壁纸与设备的安全区由详情页提供，切换预览时沿用同一张图。
+struct LockScreenPreview<Controls: View>: View {
+    @ViewBuilder let controls: () -> Controls
 
     var body: some View {
         GeometryReader { proxy in
-            ZStack {
-                Color(hex: photo.color) ?? Color.black
+            let width = proxy.size.width
+            let buttonSize = min(54, width * 0.135)
 
-                RemoteImage(url: photo.fullURL ?? photo.previewURL, contentMode: .fill, onLoaded: onImageLoaded) {
-                    Color.clear
-                }
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .clipped()
-
-                LinearGradient(
-                    colors: [.black.opacity(0.45), .clear, .clear, .black.opacity(0.55)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-
-                VStack(spacing: 0) {
-                    Capsule()
-                        .fill(.black)
-                        .frame(width: 126, height: 37)
-                        .padding(.top, 11)
-
-                    // 给顶部的关闭/分享/收藏按钮留出位置
-                    Spacer().frame(height: 66)
-
-                    Text(Self.dateFormatter.string(from: Date()))
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Text("9:41")
-                        .font(.system(size: 90, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.top, 2)
-
-                    Spacer()
-
-                    HStack {
-                        circleIcon("flashlight.off.fill")
-                        Spacer()
-                        circleIcon("camera.fill")
+            VStack(spacing: 0) {
+                // 按分钟更新，跨过午夜时日期和时钟一起变化。
+                TimelineView(.everyMinute) { context in
+                    VStack(spacing: -width * 0.035) {
+                        Text(context.date.formatted(.dateTime.month(.wide).day().weekday(.wide).locale(Locale(identifier: "zh_CN"))))
+                            .font(.system(size: width * 0.051, weight: .semibold))
+                        Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits))
+                            .font(.system(size: width * 0.32, weight: .semibold, design: .rounded))
+                            .fontWidth(.condensed)
+                            .tracking(-width * 0.012)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.76)
+                            .foregroundStyle(LinearGradient(colors: [.white, .white.opacity(0.74)],
+                                                            startPoint: .top, endPoint: .bottom))
                     }
-                    .padding(.horizontal, 46)
-
-                    Capsule()
-                        .fill(.white)
-                        .frame(width: 140, height: 5)
-                        .padding(.bottom, 84)
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.23), radius: 10, y: 3)
+                    .padding(.horizontal, width * 0.055)
                 }
+                .padding(.top, max(14, width * 0.205 - proxy.safeAreaInsets.top))
+                .allowsHitTesting(false)
+
+                Spacer(minLength: 0)
+
+                HStack(spacing: 10) {
+                    shortcut("flashlight.off.fill", size: buttonSize)
+                    controls()
+                    shortcut("camera.fill", size: buttonSize)
+                }
+                .padding(.horizontal, width * 0.085)
+                .padding(.bottom, max(16, width * 0.135 - proxy.safeAreaInsets.bottom))
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .ignoresSafeArea()
     }
 
-    private func circleIcon(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(.system(size: 18, weight: .semibold))
+    private func shortcut(_ symbol: String, size: CGFloat) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.43, weight: .medium))
             .foregroundStyle(.white)
-            .frame(width: 50, height: 50)
-            .background(.ultraThinMaterial, in: Circle())
-            .background(Color.black.opacity(0.25), in: Circle())
+            .frame(width: size, height: size)
+            .glassEffect(.clear.tint(.black.opacity(0.34)), in: Circle())
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
     }
 }
 
-/// 桌面效果预览：模拟状态栏、应用图标网格、页面指示点和 Dock
-struct HomeScreenPreview: View {
-    let photo: PaperPhoto
-    var onImageLoaded: (() -> Void)? = nil
-
-    private let icons: [(Color, Color, String)] = [
-        (Color(red: 0.35, green: 0.78, blue: 0.98), Color(red: 0.10, green: 0.45, blue: 0.90), "message.fill"),
-        (Color(red: 0.40, green: 0.85, blue: 0.45), Color(red: 0.10, green: 0.62, blue: 0.28), "phone.fill"),
-        (Color(red: 0.98, green: 0.45, blue: 0.40), Color(red: 0.86, green: 0.20, blue: 0.25), "envelope.fill"),
-        (Color(red: 0.98, green: 0.78, blue: 0.30), Color(red: 0.92, green: 0.52, blue: 0.12), "sun.max.fill"),
-        (Color(red: 0.55, green: 0.50, blue: 0.95), Color(red: 0.30, green: 0.25, blue: 0.80), "music.note"),
-        (Color(red: 0.30, green: 0.75, blue: 0.70), Color(red: 0.10, green: 0.50, blue: 0.50), "map.fill"),
-        (Color(red: 0.95, green: 0.95, blue: 0.95), Color(red: 0.72, green: 0.76, blue: 0.82), "calendar"),
-        (Color(red: 0.98, green: 0.60, blue: 0.35), Color(red: 0.90, green: 0.35, blue: 0.15), "photo.fill"),
-        (Color(red: 0.45, green: 0.85, blue: 0.95), Color(red: 0.15, green: 0.55, blue: 0.85), "cloud.sun.fill"),
-        (Color(red: 0.85, green: 0.45, blue: 0.75), Color(red: 0.55, green: 0.20, blue: 0.55), "camera.fill"),
-        (Color(red: 0.55, green: 0.80, blue: 0.40), Color(red: 0.25, green: 0.55, blue: 0.20), "leaf.fill"),
-        (Color(red: 0.75, green: 0.78, blue: 0.85), Color(red: 0.45, green: 0.48, blue: 0.58), "gearshape.fill")
-    ]
-
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 20), count: 4)
+struct HomeScreenPreview<Controls: View>: View {
+    let controlsHidden: Bool
+    @ViewBuilder let controls: () -> Controls
 
     var body: some View {
         GeometryReader { proxy in
-            ZStack {
-                Color(hex: photo.color) ?? Color.black
-
-                RemoteImage(url: photo.fullURL ?? photo.previewURL, contentMode: .fill, onLoaded: onImageLoaded) {
-                    Color.clear
+            let size = min(68, proxy.size.width * 0.156)
+            VStack(spacing: 0) {
+                TimelineView(.everyMinute) { context in
+                    VStack(spacing: size * 0.34) {
+                        row([.calendar, .photos, .camera, .weather], size: size, date: context.date)
+                        row([.clock, .notes, .mail, .lanyu], size: size, date: context.date)
+                    }
                 }
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .clipped()
+                .padding(.top, max(14, proxy.size.width * 0.2 - proxy.safeAreaInsets.top))
+                .allowsHitTesting(false)
 
-                LinearGradient(
-                    colors: [.black.opacity(0.22), .clear, .black.opacity(0.28)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                Spacer(minLength: 0)
 
-                VStack(spacing: 0) {
-                    // 状态栏时间/电量由真机自己显示，这里只画灵动岛
-                    Capsule()
-                        .fill(.black)
-                        .frame(width: 126, height: 37)
-                        .padding(.top, 11)
-
-                    // 给顶部的关闭/分享/收藏按钮留出位置
-                    Spacer().frame(height: 66)
-
-                    LazyVGrid(columns: columns, spacing: 22) {
-                        ForEach(icons.indices, id: \.self) { index in
-                            appIcon(icons[index], size: nil)
-                        }
+                ZStack {
+                    controls()
+                    if controlsHidden {
+                        Label("搜索", systemImage: "magnifyingglass")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .glassEffect(.clear.tint(.black.opacity(0.26)), in: Capsule())
+                            .accessibilityHidden(true)
+                            .allowsHitTesting(false)
                     }
-                    .padding(.horizontal, 26)
-
-                    Spacer()
-
-                    HStack(spacing: 6) {
-                        Circle().fill(.white.opacity(0.95)).frame(width: 6, height: 6)
-                        Circle().fill(.white.opacity(0.4)).frame(width: 6, height: 6)
-                        Circle().fill(.white.opacity(0.4)).frame(width: 6, height: 6)
-                    }
-                    .padding(.bottom, 12)
-
-                    HStack(spacing: 0) {
-                        ForEach(0..<4, id: \.self) { index in
-                            appIcon(icons[index + 4], size: 58)
-                            if index < 3 { Spacer() }
-                        }
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 14)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 84)
                 }
+                .frame(width: min(224, proxy.size.width * 0.56))
+                .padding(.bottom, 14)
+
+                row([.phone, .browser, .messages, .music], size: size)
+                    .padding(.vertical, size * 0.23)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: size * 0.62))
+                    .allowsHitTesting(false)
             }
+            .padding(.horizontal, 12)
+            // Dock 延伸到手势区，模式切换仍保持在安全区内。
+            .padding(.bottom, 12 - proxy.safeAreaInsets.bottom)
         }
-        .ignoresSafeArea()
     }
 
-    private func appIcon(_ icon: (Color, Color, String), size: CGFloat?) -> some View {
-        RoundedRectangle(cornerRadius: size == nil ? 16 : 14, style: .continuous)
-            .fill(LinearGradient(colors: [icon.0, icon.1], startPoint: .top, endPoint: .bottom))
-            .aspectRatio(1, contentMode: .fit)
-            .frame(width: size)
-            .overlay {
-                Image(systemName: icon.2)
-                    .font(.system(size: size == nil ? 22 : 24, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.95))
+    private func row(_ apps: [PreviewApp], size: CGFloat, date: Date? = nil) -> some View {
+        HStack(spacing: 0) {
+            ForEach(apps, id: \.self) { app in
+                VStack(spacing: 5) {
+                    app.icon(date: date ?? .now, size: size)
+                    if date != nil {
+                        Text(app.rawValue)
+                            .font(.system(size: size * 0.195, weight: .medium))
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.8), radius: 2, y: 1)
+                    }
+                }
+                .frame(maxWidth: .infinity)
             }
-            .shadow(color: .black.opacity(0.18), radius: 6, y: 3)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private enum PreviewApp: String {
+    case calendar = "日历", photos = "照片", camera = "相机", weather = "天气"
+    case clock = "时钟", notes = "备忘录", mail = "邮件", lanyu = "岚屿"
+    case phone = "电话", browser = "浏览器", messages = "信息", music = "音乐"
+
+    func icon(date: Date, size: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.226, style: .continuous)
+        return ZStack {
+            Color.white
+            artwork(date: date, size: size)
+        }
+        .frame(width: size, height: size)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(.white.opacity(0.32), lineWidth: 0.7))
+        .shadow(color: .black.opacity(0.18), radius: 3, y: 2)
+    }
+
+    @ViewBuilder
+    private func artwork(date: Date, size: CGFloat) -> some View {
+        switch self {
+        case .calendar:
+            VStack(spacing: -size * 0.04) {
+                Text(date.formatted(.dateTime.weekday(.wide).locale(Locale(identifier: "zh_CN"))))
+                    .font(.system(size: size * 0.18, weight: .semibold))
+                    .foregroundStyle(.red)
+                // 只显示日号，避免部分地区格式自动追加“日”而挤出图标。
+                Text(String(Calendar.current.component(.day, from: date)))
+                    .font(.system(size: size * 0.59, weight: .light))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(.black)
+            }
+        case .photos:
+            ForEach(0..<8) { index in
+                Capsule()
+                    .fill(Color(hue: Double(index) / 8, saturation: 0.91, brightness: 1).opacity(0.76))
+                    .frame(width: size * 0.23, height: size * 0.42)
+                    .offset(y: -size * 0.23)
+                    .rotationEffect(.degrees(Double(index) * 45))
+            }
+        case .camera:
+            LinearGradient(colors: [.init(white: 0.94), .init(white: 0.64)], startPoint: .top, endPoint: .bottom)
+            Image(systemName: "camera.fill").foregroundStyle(.black).font(.system(size: size * 0.57))
+        case .weather:
+            LinearGradient(colors: [.blue, .cyan], startPoint: .top, endPoint: .bottom)
+            Image(systemName: "cloud.sun.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, .yellow)
+                .font(.system(size: size * 0.56))
+        case .clock:
+            Color.black
+            Circle().fill(.white).padding(size * 0.06)
+            ForEach(0..<12) { index in
+                Capsule().fill(.black).frame(width: 1.5, height: size * 0.067)
+                    .offset(y: -size * 0.38)
+                    .rotationEffect(.degrees(Double(index) * 30))
+            }
+            let minutes = Double(Calendar.current.component(.minute, from: date))
+            let hours = Double(Calendar.current.component(.hour, from: date))
+            hand(length: size * 0.23, degrees: 30 * hours + minutes / 2)
+            hand(length: size * 0.33, degrees: 6 * minutes)
+            Circle().fill(.orange).frame(width: 4, height: 4)
+        case .notes:
+            VStack(spacing: size * 0.19) {
+                Rectangle().fill(.yellow.gradient).frame(height: size * 0.28)
+                Divider()
+                Divider()
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .environment(\.colorScheme, .light)
+        case .lanyu:
+            Image("Brand").resizable()
+        case .browser:
+            Image(systemName: "safari.fill")
+                .symbolRenderingMode(.multicolor)
+                .foregroundStyle(.blue)
+                .font(.system(size: size * 0.86))
+        case .phone:
+            symbol("phone.fill", color: .green, size: size)
+        case .messages:
+            symbol("message.fill", color: .green, size: size)
+        case .mail:
+            symbol("envelope.fill", color: .blue, size: size)
+        case .music:
+            symbol("music.note", color: .pink, size: size)
+        }
+    }
+
+    private func symbol(_ name: String, color: Color, size: CGFloat) -> some View {
+        Rectangle().fill(color.gradient)
+            .overlay {
+                Image(systemName: name)
+                    .font(.system(size: size * 0.55, weight: .medium))
+                    .foregroundStyle(.white)
+            }
+    }
+
+    private func hand(length: CGFloat, degrees: Double) -> some View {
+        Capsule().fill(.black).frame(width: 3, height: length)
+            .offset(y: -length / 2)
+            .rotationEffect(.degrees(degrees))
     }
 }

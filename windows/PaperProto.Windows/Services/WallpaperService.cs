@@ -20,7 +20,7 @@ public sealed class WallpaperService
     private readonly SemaphoreSlim _setLock = new(1, 1);
 
     /// <summary>桌面壁纸应用成功后触发（用于刷新主题色）</summary>
-    public event Action? WallpaperApplied;
+    public event Action<string>? WallpaperApplied;
 
     public WallpaperService(SettingsService settings, CacheLibraryService cacheLibrary, ImageLoader images)
     {
@@ -144,12 +144,13 @@ public sealed class WallpaperService
                 if (!ok) await Task.Delay(250, ct).ConfigureAwait(false);
             }
             if (!ok) throw new WallpaperException("设置桌面壁纸失败，请稍后重试");
+            // 在释放换图锁前按成功顺序发出路径，避免回读仍指向上一张的系统壁纸缓存。
+            WallpaperApplied?.Invoke(path);
         }
         finally
         {
             _setLock.Release();
         }
-        WallpaperApplied?.Invoke();
     }
 
     /// <summary>
@@ -177,8 +178,8 @@ public sealed class WallpaperService
                 key?.SetValue("Wallpaper", newPath, RegistryValueKind.String);
             }
             catch { }
-            TryApplyWallpaper(newPath, _settings.Value.AutoChange.MultiMonitorSingle);
-            WallpaperApplied?.Invoke();
+            if (TryApplyWallpaper(newPath, _settings.Value.AutoChange.MultiMonitorSingle))
+                WallpaperApplied?.Invoke(newPath);
         }
         catch { }
     }

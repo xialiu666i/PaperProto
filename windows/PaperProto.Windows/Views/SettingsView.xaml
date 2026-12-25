@@ -240,7 +240,7 @@
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="同步 Windows 主题色" Style="{StaticResource CardTitle}"/>
                                 <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"
-                                           Text="将主题色应用到任务栏、开始菜单和窗口。关闭后恢复原系统主题色。"/>
+                                           Text="换壁纸时更新「个性化 → 颜色」中的主题色。关闭后恢复原配色。"/>
                             </StackPanel>
                             <ToggleButton x:Name="SyncAccentToggle" Grid.Column="1" Style="{StaticResource PaperToggle}"
                                           VerticalAlignment="Center" Margin="16,0,0,0" Click="OnSyncAccentClick"/>
@@ -328,7 +328,7 @@
                     <DockPanel>
                         <Image Source="/Assets/appicon.png" Width="42" Height="42" Margin="0,0,14,0"
                                RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock x:Name="AppVersionText" DockPanel.Dock="Right" Style="{StaticResource CardValue}" Text="0.1.0 · Windows"/>
+                        <TextBlock x:Name="AppVersionText" DockPanel.Dock="Right" Style="{StaticResource CardValue}" Text="0.2.0 · Windows"/>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="岚屿" Style="{StaticResource CardTitle}"/>
                             <TextBlock Text="详情页保留作品署名及来源，图片版权归原作者所有。" Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>

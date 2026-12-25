@@ -313,28 +313,25 @@ public partial class SettingsView : UserControl
         AccentHexText.Text = _services.Theme.AccentHex;
     }
 
-    private void OnSyncAccentClick(object sender, RoutedEventArgs e)
+    private async void OnSyncAccentClick(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
         bool on = SyncAccentToggle.IsChecked == true;
         _services.Settings.Update(s => s.SyncSystemAccent = on);
-        if (on)
-        {
-            _services.Theme.ApplySystemAccent();
-            _host.ShowToast("已开启同步 Windows 主题色");
-        }
+        SyncAccentToggle.IsEnabled = false;
+        bool ok = await _services.Theme.SyncSystemAccentAsync();
+        SyncAccentToggle.IsEnabled = true;
+        if (ok)
+            _host.ShowToast(on ? "已同步 Windows 主题色" : "已关闭同步并恢复原配色");
         else
-        {
-            _services.Theme.RestoreSystemAccent();
-            _host.ShowToast("已关闭同步，已恢复原系统主题色");
-        }
+            _host.ShowToast(on ? "同步失败，请重新提取主题色" : "恢复失败，原配色备份已保留", true);
     }
 
     private async void OnReextractAccentClick(object sender, RoutedEventArgs e)
     {
-        await _services.Theme.RefreshAsync(force: true);
-        RefreshThemeUi();
-        _host.ShowToast("已根据当前桌面壁纸更新主题色");
+        bool? ok = await _services.Theme.RefreshAsync(force: true);
+        if (ok.HasValue)
+            _host.ShowToast(ok.Value ? "已根据当前桌面壁纸更新主题色" : "主题色提取或同步失败", !ok.Value);
     }
 
     // MARK: - 壁纸库

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -64,51 +65,38 @@ public sealed class ThemeService
     // MARK: - 刷新
 
     /// <summary>同步刷新（启动时调用一次，避免首屏闪烁）</summary>
-    public void Refresh(bool force = false)
+    public void Refresh()
     {
-        int version = ++_version;
         string? path = GetCurrentWallpaperPath();
-        DateTime writeTime = GetWriteTime(path);
-        if (!force && path == _lastWallpaperPath && writeTime == _lastWriteTime) return;
-
-        Color accent = DefaultAccent;
-        if (!string.IsNullOrEmpty(path) && File.Exists(path))
+        if (path != null && ExtractAccentFromFile(path) is Color accent)
         {
-            try
-            {
-                var extracted = ExtractAccentFromFile(path!);
-                if (extracted.HasValue) accent = extracted.Value;
-            }
-            catch { }
+            Apply(accent, path, GetWriteTime(path));
+            if (_settings.Value.SyncSystemAccent) _ = SyncSystemAccentAsync();
         }
-        if (version != _version) return;
-        _lastWallpaperPath = path;
-        _lastWriteTime = writeTime;
-        Apply(accent);
+        // 上次关闭时若退出过快或写入失败，保留的备份仍可用于恢复。
+        if (!_settings.Value.SyncSystemAccent && SystemAccentService.HasBackup(AppPaths.SystemAccentBackupFile))
+            _ = SyncSystemAccentAsync();
     }
 
-    /// <summary>异步刷新（在后台解码 / 计算，不卡 UI）；壁纸没变时直接返回</summary>
-    public async Task RefreshAsync(bool force = false)
+    /// <summary>从刚设置的文件取色。启动和窗口激活时才需要查询系统路径。</summary>
+    public async Task<bool?> RefreshAsync(bool force = false, string? appliedPath = null)
     {
-        int version = ++_version;
-        string? path = GetCurrentWallpaperPath();
+        string? path = appliedPath ?? GetCurrentWallpaperPath();
+        if (path == null) return false;
         DateTime writeTime = GetWriteTime(path);
-        if (!force && path == _lastWallpaperPath && writeTime == _lastWriteTime) return;
+        if (!force && appliedPath == null && path == _lastWallpaperPath && writeTime == _lastWriteTime)
+            return null;
 
-        Color accent = DefaultAccent;
-        if (!string.IsNullOrEmpty(path) && File.Exists(path))
+        int version = ++_version;
+        var accent = await Task.Run(() => ExtractAccentFromFile(path));
+        if (version != _version) return null;
+        if (!accent.HasValue)
         {
-            try
-            {
-                var extracted = await Task.Run(() => ExtractAccentFromFile(path!)).ConfigureAwait(true);
-                if (extracted.HasValue) accent = extracted.Value;
-            }
-            catch { }
+            System.Diagnostics.Trace.WriteLine("[岚屿] 壁纸解码或取色失败，保留当前配色");
+            return false;
         }
-        if (version != _version) return;
-        _lastWallpaperPath = path;
-        _lastWriteTime = writeTime;
-        Apply(accent);
+        Apply(accent.Value, path, writeTime);
+        return !_settings.Value.SyncSystemAccent || await SyncSystemAccentAsync();
     }
 
     private static DateTime GetWriteTime(string? path)
@@ -146,8 +134,10 @@ public sealed class ThemeService
 
     // MARK: - 应用资源
 
-    private void Apply(Color accent)
+    private void Apply(Color accent, string path, DateTime writeTime)
     {
+        _lastWallpaperPath = path;
+        _lastWriteTime = writeTime;
         Accent = accent;
         AccentForeground = PickForeground(accent);
 
@@ -170,22 +160,30 @@ public sealed class ThemeService
             resources["AccentGlowBrush"] = Freeze(glow);
         }
 
-        // 同步 Windows 系统主题色（设置 → 外观 可关闭；关闭后恢复更改前的系统主题色）
-        // 注册表写入 + 广播设置变更可能耗时，放到后台线程，避免卡住界面
-        if (_settings.Value.SyncSystemAccent)
-        {
-            var color = accent;
-            _ = Task.Run(() => SystemAccentService.Apply(color, AppPaths.SystemAccentBackupFile));
-        }
-
         Changed?.Invoke();
     }
 
-    /// <summary>立即把当前主题色同步到 Windows 系统主题色</summary>
-    public bool ApplySystemAccent() => SystemAccentService.Apply(Accent, AppPaths.SystemAccentBackupFile);
+    private readonly SemaphoreSlim _systemLock = new(1, 1);
 
-    /// <summary>恢复同步前的 Windows 系统主题色</summary>
-    public bool RestoreSystemAccent() => SystemAccentService.Restore(AppPaths.SystemAccentBackupFile);
+    public async Task<bool> SyncSystemAccentAsync()
+    {
+        // 写入、广播和恢复串行执行。等前一次操作结束再读开关和颜色，防止旧任务覆盖恢复结果。
+        await _systemLock.WaitAsync();
+        try
+        {
+            string backup = AppPaths.SystemAccentBackupFile;
+            if (!_settings.Value.SyncSystemAccent)
+                return await Task.Run(() => SystemAccentService.Restore(backup));
+
+            if (_lastWallpaperPath == null) return false;
+            Color accent = Accent;
+            return await Task.Run(() => SystemAccentService.Apply(accent, backup));
+        }
+        finally
+        {
+            _systemLock.Release();
+        }
+    }
 
     private static T Freeze<T>(T freezable) where T : Freezable
     {
@@ -235,7 +233,7 @@ public sealed class ThemeService
     /// 从图片提取主题色：忽略过暗和接近灰的像素，按色相分成 12 个桶，
     /// 取权重最高（饱和度 × 明度，越鲜艳权重越高）的桶内的加权平均色，
     /// 再把饱和度 / 亮度调整到适合深色界面的范围。
-    /// 没有明显彩色（灰度壁纸）时返回 null，由调用方回退默认主题色。
+    /// 灰度壁纸使用中性灰，避免把应用默认的青柠色写入系统。
     /// </summary>
     public static Color? ExtractAccent(BitmapSource source)
     {
@@ -254,6 +252,7 @@ public sealed class ThemeService
             var bucketG = new double[HueBuckets];
             var bucketB = new double[HueBuckets];
             double totalWeight = 0;
+            double brightness = 0;
 
             for (int i = 0; i + 3 < pixels.Length; i += 4)
             {
@@ -262,6 +261,7 @@ public sealed class ThemeService
                 double rf = r / 255.0, gf = g / 255.0, bf = b / 255.0;
                 double max = Math.Max(rf, Math.Max(gf, bf));
                 double min = Math.Min(rf, Math.Min(gf, bf));
+                brightness += (max + min) / 2;
                 double v = max;
                 double s = max <= 0 ? 0 : (max - min) / max;
                 if (v < 0.12 || s < 0.12) continue; // 过暗或接近灰的像素不参与
@@ -284,8 +284,11 @@ public sealed class ThemeService
             }
 
             double pixelCount = width * (double)height;
-            // 基本是灰度 / 很暗的图（彩色像素权重极低）时不做主题色，回退默认
-            if (totalWeight <= 0 || totalWeight / pixelCount < 0.008) return null;
+            if (totalWeight / pixelCount < 0.008)
+            {
+                byte gray = ToByte(Math.Clamp(brightness / pixelCount, 0.42, 0.68));
+                return Color.FromRgb(gray, gray, gray);
+            }
 
             int best = 0;
             for (int i = 1; i < HueBuckets; i++)

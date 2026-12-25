@@ -30,8 +30,9 @@ public sealed class AppServices
         Images = new ImageLoader();
         Wallpaper = new WallpaperService(Settings, CacheLibrary, Images);
         Theme = new ThemeService(Settings);
-        // 设置壁纸（卡片 / 详情 / 自动换壁纸 / 托盘）成功后自动重新提取主题色
-        Wallpaper.WallpaperApplied += () => _ = Theme.RefreshAsync();
+        // 下载和轮换可能在后台完成。统一在 UI 线程排队，避免跨线程修改 WPF 资源。
+        var dispatcher = System.Windows.Application.Current.Dispatcher;
+        Wallpaper.WallpaperApplied += path => dispatcher.InvokeAsync(() => Theme.RefreshAsync(appliedPath: path));
         CacheLocation = new CacheLocationService(Settings, Wallpaper);
         RandomPicker = new RandomPicker(Api, Library);
         AutoWallpaper = new AutoWallpaperService(Settings, RandomPicker, Wallpaper, CacheLibrary);

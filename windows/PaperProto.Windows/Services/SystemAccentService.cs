@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Media;
@@ -12,141 +13,174 @@ public sealed class SystemAccentBackup
     public uint? AccentColor { get; set; }
     public uint? ColorizationColor { get; set; }
     public uint? ColorizationAfterglow { get; set; }
+    // 旧版备份的 AutoColorization 对应 DWM，不能当成 Desktop 下的同名设置恢复。
     public uint? AutoColorization { get; set; }
     public uint? AccentColorMenu { get; set; }
     public uint? StartColorMenu { get; set; }
+    public bool HasDesktopSettings { get; set; }
+    public uint? DesktopAutoColorization { get; set; }
+    public byte[]? AccentPalette { get; set; }
 }
 
-/// <summary>
-/// 把主题色同步到 Windows 系统主题色（设置 → 个性化 → 颜色 → 主题色）：
-/// 写 HKCU\Software\Microsoft\Windows\DWM（AccentColor = 0xAABBGGRR、ColorizationColor / ColorizationAfterglow = 0xC4RRGGBB、
-/// AutoColorization = 0）和 HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Accent（AccentColorMenu / StartColorMenu = 0xAABBGGRR），
-/// 并广播设置变更让任务栏 / 开始菜单 / 窗口高亮立即刷新。
-/// 首次写入前把原来的值备份到 system-accent-backup.json，关闭同步时恢复。
-/// </summary>
+/// <summary>同步当前用户的个性化主题色。开始菜单、任务栏和边框的显示开关由 Windows 管理。</summary>
 public static class SystemAccentService
 {
+    private const string DesktopKey = @"Control Panel\Desktop";
     private const string DwmKey = @"Software\Microsoft\Windows\DWM";
     private const string ExplorerAccentKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
 
     public static bool HasBackup(string backupPath) => File.Exists(backupPath);
 
-    /// <summary>把颜色写入 Windows 系统主题色</summary>
     public static bool Apply(Color accent, string backupPath)
     {
         try
         {
-            EnsureBackup(backupPath);
+            var current = ReadCurrent();
+            if (!HasBackup(backupPath))
+                JsonUtil.WriteFileAtomic(backupPath, current);
+            else
+            {
+                var original = ReadBackup(backupPath);
+                if (!original.HasDesktopSettings)
+                {
+                    // 升级已有备份时只补录旧版从未写过的值，保留最初的系统配色。
+                    original.DesktopAutoColorization = current.DesktopAutoColorization;
+                    original.AccentPalette = current.AccentPalette;
+                    original.HasDesktopSettings = true;
+                    JsonUtil.WriteFileAtomic(backupPath, original);
+                }
+            }
+
+            // DWM 和 Explorer 的主题色用 ABGR，窗口颜色和变更消息用 ARGB。
             uint abgr = 0xFF000000u | ((uint)accent.B << 16) | ((uint)accent.G << 8) | accent.R;
             uint argb = 0xC4000000u | ((uint)accent.R << 16) | ((uint)accent.G << 8) | accent.B;
-            using (var key = Registry.CurrentUser.OpenSubKey(DwmKey, writable: true) ?? Registry.CurrentUser.CreateSubKey(DwmKey))
+            var next = new SystemAccentBackup
             {
-                if (key != null)
-                {
-                    key.SetValue("AccentColor", unchecked((int)abgr), RegistryValueKind.DWord);
-                    key.SetValue("ColorizationColor", unchecked((int)argb), RegistryValueKind.DWord);
-                    key.SetValue("ColorizationAfterglow", unchecked((int)argb), RegistryValueKind.DWord);
-                    key.SetValue("AutoColorization", 0, RegistryValueKind.DWord);
-                }
-            }
-            using (var key = Registry.CurrentUser.OpenSubKey(ExplorerAccentKey, writable: true) ?? Registry.CurrentUser.CreateSubKey(ExplorerAccentKey))
-            {
-                if (key != null)
-                {
-                    key.SetValue("AccentColorMenu", unchecked((int)abgr), RegistryValueKind.DWord);
-                    key.SetValue("StartColorMenu", unchecked((int)abgr), RegistryValueKind.DWord);
-                }
-            }
-            Broadcast(accent);
+                AccentColor = abgr,
+                ColorizationColor = argb,
+                ColorizationAfterglow = argb,
+                AutoColorization = current.AutoColorization,
+                AccentColorMenu = abgr,
+                StartColorMenu = abgr,
+                HasDesktopSettings = true,
+                // 岚屿负责取色，避免 Windows 随后用自己的取色结果覆盖。
+                DesktopAutoColorization = 0,
+                AccentPalette = BuildPalette(accent, current.AccentPalette),
+            };
+            Write(next, current);
+            Trace.WriteLine($"[岚屿] Windows 主题色已写入 {accent}");
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            Trace.WriteLine($"[岚屿] Windows 主题色同步失败：{ex.Message}");
             return false;
         }
     }
 
-    /// <summary>恢复首次同步前的系统主题色（没有备份时不做任何事）</summary>
     public static bool Restore(string backupPath)
     {
-        var backup = JsonUtil.ReadFile<SystemAccentBackup>(backupPath);
-        if (backup == null) return false;
+        if (!HasBackup(backupPath)) return true;
         try
         {
-            RestoreValue(DwmKey, "AccentColor", backup.AccentColor);
-            RestoreValue(DwmKey, "ColorizationColor", backup.ColorizationColor);
-            RestoreValue(DwmKey, "ColorizationAfterglow", backup.ColorizationAfterglow);
-            RestoreValue(DwmKey, "AutoColorization", backup.AutoColorization);
-            RestoreValue(ExplorerAccentKey, "AccentColorMenu", backup.AccentColorMenu);
-            RestoreValue(ExplorerAccentKey, "StartColorMenu", backup.StartColorMenu);
-
-            Color restored = Colors.White;
-            if (backup.AccentColor.HasValue)
-            {
-                uint v = backup.AccentColor.Value; // 0xAABBGGRR
-                restored = Color.FromRgb((byte)(v & 0xFF), (byte)((v >> 8) & 0xFF), (byte)((v >> 16) & 0xFF));
-            }
-            Broadcast(restored);
-            try { File.Delete(backupPath); } catch { }
+            Write(ReadBackup(backupPath), ReadCurrent());
+            File.Delete(backupPath);
+            Trace.WriteLine("[岚屿] 已恢复 Windows 配色和自动取色设置");
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            Trace.WriteLine($"[岚屿] Windows 配色恢复失败，保留备份：{ex.Message}");
             return false;
         }
     }
 
-    private static void EnsureBackup(string backupPath)
+    private static SystemAccentBackup ReadBackup(string path) =>
+        JsonUtil.ReadFile<SystemAccentBackup>(path) ?? throw new InvalidDataException("无法读取系统配色备份");
+
+    private static SystemAccentBackup ReadCurrent()
     {
-        if (File.Exists(backupPath)) return;
-        var backup = new SystemAccentBackup
+        using var desktop = Registry.CurrentUser.OpenSubKey(DesktopKey);
+        using var dwm = Registry.CurrentUser.OpenSubKey(DwmKey);
+        using var explorer = Registry.CurrentUser.OpenSubKey(ExplorerAccentKey);
+        return new SystemAccentBackup
         {
-            AccentColor = ReadValue(DwmKey, "AccentColor"),
-            ColorizationColor = ReadValue(DwmKey, "ColorizationColor"),
-            ColorizationAfterglow = ReadValue(DwmKey, "ColorizationAfterglow"),
-            AutoColorization = ReadValue(DwmKey, "AutoColorization"),
-            AccentColorMenu = ReadValue(ExplorerAccentKey, "AccentColorMenu"),
-            StartColorMenu = ReadValue(ExplorerAccentKey, "StartColorMenu"),
+            AccentColor = ReadValue(dwm, "AccentColor"),
+            ColorizationColor = ReadValue(dwm, "ColorizationColor"),
+            ColorizationAfterglow = ReadValue(dwm, "ColorizationAfterglow"),
+            AutoColorization = ReadValue(dwm, "AutoColorization"),
+            AccentColorMenu = ReadValue(explorer, "AccentColorMenu"),
+            StartColorMenu = ReadValue(explorer, "StartColorMenu"),
+            HasDesktopSettings = true,
+            DesktopAutoColorization = ReadValue(desktop, "AutoColorization"),
+            AccentPalette = (byte[]?)explorer?.GetValue("AccentPalette"),
         };
-        try { JsonUtil.WriteFileAtomic(backupPath, backup); } catch { }
     }
 
-    private static uint? ReadValue(string subKey, string name)
+    private static uint? ReadValue(RegistryKey? key, string name) =>
+        unchecked((uint?)(int?)key?.GetValue(name));
+
+    private static byte[] BuildPalette(Color color, byte[]? previous)
     {
-        try
+        // Explorer 前七个 RGBX 色阶从浅到深，第四个是主色。保留末尾的系统色和填充字节。
+        var palette = previous is { Length: 32 } ? (byte[])previous.Clone() : new byte[32];
+        for (int i = 0; i < 7; i++)
         {
-            using var key = Registry.CurrentUser.OpenSubKey(subKey);
-            object? value = key?.GetValue(name);
-            if (value == null) return null;
-            return value is int i ? unchecked((uint)i) : Convert.ToUInt32(value);
+            double mix = Math.Abs(i - 3) * 0.2;
+            byte Shade(byte channel) => (byte)Math.Round(channel * (1 - mix) + (i < 3 ? 255 : 0) * mix);
+            palette[4 * i] = Shade(color.R);
+            palette[4 * i + 1] = Shade(color.G);
+            palette[4 * i + 2] = Shade(color.B);
         }
+        return palette;
+    }
+
+    private static void Write(SystemAccentBackup next, SystemAccentBackup current)
+    {
+        // 先取得所有写权限。中途失败时回滚到本次操作前的状态，磁盘备份仍保留首次同步前的值。
+        using var desktop = Registry.CurrentUser.CreateSubKey(DesktopKey);
+        using var dwm = Registry.CurrentUser.CreateSubKey(DwmKey);
+        using var explorer = Registry.CurrentUser.CreateSubKey(ExplorerAccentKey);
+        void SetValues(SystemAccentBackup values)
+        {
+            if (values.HasDesktopSettings)
+            {
+                SetValue(desktop, "AutoColorization", values.DesktopAutoColorization);
+                if (values.AccentPalette != null)
+                    explorer.SetValue("AccentPalette", values.AccentPalette, RegistryValueKind.Binary);
+                else
+                    explorer.DeleteValue("AccentPalette", false);
+            }
+            SetValue(dwm, "AccentColor", values.AccentColor);
+            SetValue(dwm, "ColorizationColor", values.ColorizationColor);
+            SetValue(dwm, "ColorizationAfterglow", values.ColorizationAfterglow);
+            SetValue(dwm, "AutoColorization", values.AutoColorization);
+            SetValue(explorer, "AccentColorMenu", values.AccentColorMenu);
+            SetValue(explorer, "StartColorMenu", values.StartColorMenu);
+        }
+
+        try { SetValues(next); }
         catch
         {
-            return null;
+            SetValues(current);
+            throw;
         }
+        Broadcast(next.ColorizationColor);
     }
 
-    private static void RestoreValue(string subKey, string name, uint? value)
+    private static void SetValue(RegistryKey key, string name, uint? value)
     {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(subKey, writable: true) ?? Registry.CurrentUser.CreateSubKey(subKey);
-            if (key == null) return;
-            if (value.HasValue) key.SetValue(name, unchecked((int)value.Value), RegistryValueKind.DWord);
-            else key.DeleteValue(name, throwOnMissingValue: false);
-        }
-        catch { }
+        if (value.HasValue) key.SetValue(name, unchecked((int)value.Value), RegistryValueKind.DWord);
+        else key.DeleteValue(name, false);
     }
 
-    private static void Broadcast(Color accent)
+    private static void Broadcast(uint? argb)
     {
-        try
-        {
-            SendMessageTimeoutString(new IntPtr(HWND_BROADCAST), WM_SETTINGCHANGE, IntPtr.Zero, "ImmersiveColorSet", SMTO_ABORTIFHUNG, 500, out _);
-            uint colorRef = ((uint)accent.B << 16) | ((uint)accent.G << 8) | accent.R; // COLORREF = 0x00BBGGRR
-            SendMessageTimeoutInt(new IntPtr(HWND_BROADCAST), WM_DWMCOLORIZATIONCOLORCHANGED, new IntPtr(unchecked((int)colorRef)), IntPtr.Zero, SMTO_ABORTIFHUNG, 500, out _);
-        }
-        catch { }
+        var all = new IntPtr(HWND_BROADCAST);
+        if (SendMessageTimeoutString(all, WM_SETTINGCHANGE, IntPtr.Zero, "ImmersiveColorSet", SMTO_ABORTIFHUNG, 500, out _) == IntPtr.Zero)
+            Trace.WriteLine($"[岚屿] 系统配色广播未完成：{Marshal.GetLastWin32Error()}");
+        if (argb.HasValue && SendMessageTimeoutInt(all, WM_DWMCOLORIZATIONCOLORCHANGED, new IntPtr(argb.Value), IntPtr.Zero, SMTO_ABORTIFHUNG, 500, out _) == IntPtr.Zero)
+            Trace.WriteLine($"[岚屿] 窗口配色广播未完成：{Marshal.GetLastWin32Error()}");
     }
 
     private const uint HWND_BROADCAST = 0xFFFF;
