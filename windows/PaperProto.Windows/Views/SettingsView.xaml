@@ -17,7 +17,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#0DFFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DividerBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -50,10 +50,23 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Background="{StaticResource BgBrush}">
+    <Grid Background="{DynamicResource BgBrush}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel MaxWidth="880" Margin="26,10,26,40" HorizontalAlignment="Stretch">
                 <TextBlock Text="设置" Style="{StaticResource PageTitle}" Margin="0,0,0,20"/>
+
+                <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,10">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Right" Style="{StaticResource SegmentTrack}">
+                            <StackPanel x:Name="AppearanceOptions" Orientation="Horizontal">
+                                <RadioButton Tag="system" Content="跟随系统" Style="{StaticResource SegmentRadio}" Click="OnAppearanceClick"/>
+                                <RadioButton Tag="light" Content="浅色" Style="{StaticResource SegmentRadio}" Click="OnAppearanceClick"/>
+                                <RadioButton Tag="dark" Content="深色" Style="{StaticResource SegmentRadio}" Click="OnAppearanceClick"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="界面外观" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Border>
 
                 <Border Style="{StaticResource SettingsCard}">
                     <DockPanel>
@@ -67,8 +80,16 @@
                         </Border>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="随机来源" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Text="在线轮换沿用发现页的图库、主题和清晰度。收藏只筛比例和清晰度。" Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>
+                            <TextBlock Text="可单独选择轮换图库。收藏只筛比例和清晰度。" Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>
                         </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <Border x:Name="RotationCard" Style="{StaticResource SettingsCard}" Margin="0,10,0,0">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" x:Name="RotationSources" Style="{StaticResource SmallSecondaryPill}"
+                                Height="36" Padding="16,0" Click="OnRotationSourcesClick"/>
+                        <TextBlock Text="轮换图库" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                     </DockPanel>
                 </Border>
 
@@ -201,8 +222,8 @@
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                                 <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AccentBrush}"
-                                        BorderBrush="#33FFFFFF" BorderThickness="1" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="AccentHexText" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="#99FFFFFF"
+                                        BorderBrush="{DynamicResource CardStrokeBrush}" BorderThickness="1" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="AccentHexText" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
                                            VerticalAlignment="Center" Margin="8,0,10,0" Text="#D6FF29"/>
                                 <Button Style="{StaticResource SmallSecondaryPill}" Content="重新提取" Click="OnReextractAccentClick"
                                         ToolTip="重新从当前桌面壁纸提取主题色"/>
@@ -251,7 +272,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="已缓存图片" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="CachedCountText" Grid.Column="1" Style="{StaticResource CardValue}" Text="0 张" Margin="0,0,6,0"/>
-                                <Path Grid.Column="2" Data="M0,0 L4,4 L0,8" Stroke="#AAFFFFFF" StrokeThickness="1.5" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                <Path Grid.Column="2" Data="M0,0 L4,4 L0,8" Stroke="{DynamicResource TextTertiaryBrush}" StrokeThickness="1.5" VerticalAlignment="Center" Margin="12,0,0,0"/>
                             </Grid>
                         </Button>
 
@@ -283,7 +304,7 @@
                                 <TextBlock Text="缓存位置" Style="{StaticResource CardTitle}"/>
                                 <TextBlock Style="{StaticResource CardSubtitle}" Margin="0,3,0,0"
                                            Text="原图与缩略图缓存保存的文件夹；更改后会把已缓存的文件迁移过去"/>
-                                <TextBlock x:Name="CacheDirText" FontFamily="{StaticResource UiFont}" FontSize="11.5" Foreground="#8CFFFFFF"
+                                <TextBlock x:Name="CacheDirText" FontFamily="{StaticResource UiFont}" FontSize="11.5" Foreground="{DynamicResource TextTertiaryBrush}"
                                            Margin="0,4,0,0" TextTrimming="CharacterEllipsis" MaxWidth="480" HorizontalAlignment="Left"/>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -298,7 +319,7 @@
                         <Border Style="{StaticResource RowDivider}"/>
 
                         <Button x:Name="ClearFavoritesButton" Style="{StaticResource DangerRowButton}" Click="OnClearFavoritesClick">
-                            <TextBlock Text="清空收藏" FontSize="14" FontWeight="SemiBold" Foreground="#E6FF453A"/>
+                            <TextBlock Text="清空收藏" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}"/>
                         </Button>
                     </StackPanel>
                 </Border>
@@ -310,7 +331,7 @@
                         <TextBlock x:Name="AppVersionText" DockPanel.Dock="Right" Style="{StaticResource CardValue}" Text="0.1.0 · Windows"/>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="岚屿" Style="{StaticResource CardTitle}"/>
-                            <TextBlock Text="精选摄影与 Wallhaven 提供图片，版权归原作者所有。" Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>
+                            <TextBlock Text="详情页保留作品署名及来源，图片版权归原作者所有。" Style="{StaticResource CardSubtitle}" Margin="0,4,0,0"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>

@@ -88,6 +88,17 @@ public sealed class PaperPhoto
     }
 
     [JsonIgnore]
+    public string Source => Id.Split('-', 2)[0] switch
+    {
+        "wh" => "wallhaven",
+        "wiki" => "commons",
+        "nasa" => "nasa",
+        "eso" => "eso",
+        "met" => "met",
+        _ => "photography",
+    };
+
+    [JsonIgnore]
     public string TitleText
     {
         get

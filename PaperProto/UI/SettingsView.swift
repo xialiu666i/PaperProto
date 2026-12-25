@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject private var library: LibraryStore
     @StateObject private var cache = CacheLibraryStore.shared
 
+    @State private var showAutoSources = false
     @State private var showClearFavorites = false
     @State private var cacheSizeText = "…"
     @State private var isClearingCache = false
@@ -22,6 +23,14 @@ struct SettingsView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 24) {
+                    card("外观", icon: "circle.lefthalf.filled") {
+                        Picker("显示模式", selection: $settings.appearance) {
+                            ForEach(SettingsStore.Appearance.allCases, id: \.self) { mode in
+                                Text(mode.rawValue).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
                     randomCard
                     autoCard
                     libraryCard
@@ -54,6 +63,9 @@ struct SettingsView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showAutoSources) {
+                SourcePicker(rotation: true, selection: settings.autoSources)
+            }
             .sheet(item: $shareItem) { item in
                 ActivityView(items: [item.url])
                     .presentationDetents([.medium, .large])
@@ -79,7 +91,7 @@ struct SettingsView: View {
                 }
             }
             .pickerStyle(.segmented)
-            Text("在线随机沿用发现页的图库和主题。收藏随机只筛比例和清晰度。")
+            Text("在线随机可以混搭多个图库。收藏随机只筛比例和清晰度。")
                 .font(.footnote)
                 .foregroundStyle(Lanyu.muted)
         }
@@ -89,6 +101,20 @@ struct SettingsView: View {
 
     private var autoCard: some View {
         card("自动换壁纸", icon: "clock.arrow.circlepath") {
+            if settings.randomSource == .online {
+                Button {
+                    showAutoSources = true
+                } label: {
+                    HStack {
+                        Text("轮换图库").foregroundStyle(.primary)
+                        Spacer()
+                        Text(settings.autoSources.map { "自选 · \($0.count)" } ?? "跟随发现页")
+                        Image(systemName: "chevron.right").font(.caption)
+                    }
+                }
+                .font(.subheadline)
+                divider
+            }
             Picker("轮换比例", selection: $settings.autoFormat) {
                 ForEach(WallpaperFormat.allCases, id: \.self) { format in
                     Text(format.rawValue).tag(format)
@@ -128,7 +154,7 @@ struct SettingsView: View {
                 .background(Lanyu.lime, in: Circle())
             Text(text)
                 .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(Lanyu.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -140,7 +166,7 @@ struct SettingsView: View {
             HStack {
                 Text("我的收藏")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Spacer()
                 Text("\(library.favorites.count) 张")
                     .font(.system(size: 13))
@@ -155,14 +181,14 @@ struct SettingsView: View {
                 HStack {
                     Text("已缓存图片")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     Spacer()
                     Text("\(cache.photos.count) 张")
                         .font(.system(size: 13))
                         .foregroundStyle(Lanyu.muted)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(Lanyu.muted)
                 }
             }
             .buttonStyle(.plain)
@@ -173,7 +199,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("图片缓存")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     Text("缩略图与原图的本地缓存，清掉不影响收藏")
                         .font(.system(size: 12))
                         .foregroundStyle(Lanyu.muted)
@@ -230,9 +256,9 @@ struct SettingsView: View {
             divider
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("摄影与 Wallhaven")
+                Text("在线图库")
                     .font(.subheadline.weight(.medium))
-                Text("图片版权归原作者所有，可在详情页分享作品来源。")
+                Text("图片版权归原作者所有。详情页提供作者署名及作品来源。")
                     .font(.footnote)
                     .foregroundStyle(Lanyu.muted)
             }
@@ -245,7 +271,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: icon)
                 .font(.headline)
-                .foregroundStyle(Lanyu.lime)
+                .foregroundStyle(Lanyu.accent)
                 .padding(.leading, 4)
             VStack(alignment: .leading, spacing: 14) {
                 content()
@@ -258,7 +284,7 @@ struct SettingsView: View {
 
     private var divider: some View {
         Rectangle()
-            .fill(.white.opacity(0.08))
+            .fill(.primary.opacity(0.08))
             .frame(height: 1)
     }
 

@@ -55,7 +55,7 @@ struct WallpaperDetailView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Lanyu.canvas.ignoresSafeArea()
 
             wallpaperContent
                 .ignoresSafeArea()
@@ -73,7 +73,6 @@ struct WallpaperDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        .preferredColorScheme(.dark)
         .onAppear {
             // 调试用：PAPER_DEMO=guide 展开「设为壁纸」说明页；PAPER_DEMO=onetap 展开一键设壁纸引导
             let demo = ProcessInfo.processInfo.environment["PAPER_DEMO"]
@@ -190,7 +189,7 @@ struct WallpaperDetailView: View {
             .background(Lanyu.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(.white.opacity(0.08), lineWidth: 1)
+                    .strokeBorder(.primary.opacity(0.1), lineWidth: 1)
             }
             .padding(.bottom, 8)
         } else {
@@ -204,7 +203,7 @@ struct WallpaperDetailView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(photo.titleText)
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                 if let creator = photo.creator, !creator.isEmpty, photo.titleText != creator {
                     Text(creator)
@@ -223,10 +222,10 @@ struct WallpaperDetailView: View {
                 if let resolution = photo.resolutionText {
                     Text(resolution)
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(Lanyu.muted)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(.white.opacity(0.08), in: Capsule())
+                        .background(.primary.opacity(0.08), in: Capsule())
                 }
             }
         }
@@ -273,9 +272,10 @@ struct WallpaperDetailView: View {
                     }
                 }
                 .frame(width: 48, height: 48)
-                .background(.white.opacity(0.12), in: Circle())
+                .background(.primary.opacity(0.10), in: Circle())
             }
             .buttonStyle(.plain)
+            .foregroundStyle(.primary)
             .disabled(saveState == .saving)
             .accessibilityLabel(saveButtonTitle)
 

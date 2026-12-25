@@ -18,7 +18,7 @@ public sealed class WallpaperException : Exception
     public WallpaperException(string message) : base(message) { }
 }
 
-public sealed class WallpaperApi
+public sealed partial class WallpaperApi
 {
     private readonly HttpClient _http = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All })
     {
@@ -41,32 +41,49 @@ public sealed class WallpaperApi
     public async Task<PhotoPage> PhotosAsync(GalleryFilter filter, string orientation, int page, bool random,
         CancellationToken ct, double screenAspect = 0)
     {
-        if (filter.Source == "photography")
-            return await PhotographyAsync(filter, orientation, page, random, ct, screenAspect).ConfigureAwait(false);
-        if (filter.Source == "wallhaven")
-            return await WallhavenAsync(filter, orientation, page, random, ct, screenAspect).ConfigureAwait(false);
-
-        // 综合模式并行取两页，单源失败时仍可浏览另一源。交错排列，避免每页前半段全来自一个图库。
-        var photography = AvailableAsync(PhotographyAsync(filter, orientation, page, random, ct, screenAspect));
-        var wallhaven = AvailableAsync(WallhavenAsync(filter, orientation, page, random, ct, screenAspect));
-        var pages = await Task.WhenAll(photography, wallhaven).ConfigureAwait(false);
+        // 检测失败只临时跳过，不覆盖持久化选择；十分钟后重新尝试。
+        var sources = filter.ActiveSources;
+        if (DateTime.UtcNow - _lastCheck < TimeSpan.FromMinutes(10))
+            sources = sources.Intersect(_available).ToArray();
+        var tasks = sources.Select(source => LoadAvailableAsync(source, filter, orientation, page, random, ct, screenAspect));
+        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        if (pages[0] == null && pages[1] == null) throw new WallpaperException("暂时无法连接图库，请检查网络后重试");
+        var pages = results.OfType<PhotoPage>().ToList();
+        if (pages.Count == 0) throw new WallpaperException("所选图库暂时不可用，请重新检测或更换图库");
+
+        // 按选中顺序轮流排图，避免某个大图库挤掉其余来源。轮换时每个源提供一个候选。
         var entries = new List<PaperPhoto>();
-        for (int i = 0; i < Math.Max(pages[0]?.Entries.Count ?? 0, pages[1]?.Entries.Count ?? 0); i++)
+        if (random)
         {
-            foreach (var source in pages)
-                if (source != null && i < source.Entries.Count) entries.Add(source.Entries[i]);
+            foreach (var source in pages.Where(p => p.Entries.Count > 0))
+                entries.Add(source.Entries[Random.Shared.Next(source.Entries.Count)]);
         }
-        return new PhotoPage(entries, pages.Any(p => p?.NextPage != null) ? page + 1 : null);
+        else
+        {
+            int count = pages.Max(p => p.Entries.Count);
+            for (int i = 0; i < count; i++)
+                foreach (var source in pages)
+                    if (i < source.Entries.Count) entries.Add(source.Entries[i]);
+        }
+        return new PhotoPage(entries, pages.Any(p => p.NextPage != null) ? page + 1 : null);
     }
 
-    private static async Task<PhotoPage?> AvailableAsync(Task<PhotoPage> request)
+    private async Task<PhotoPage?> LoadAvailableAsync(string source, GalleryFilter filter, string orientation, int page,
+        bool random, CancellationToken ct, double screenAspect)
     {
-        try { return await request.ConfigureAwait(false); }
-        catch (WallpaperException ex)
+        try
         {
-            Trace.WriteLine($"[岚屿] 综合图库单源不可用 {ex.Message}");
+            return source switch
+            {
+                "photography" => await PhotographyAsync(filter, orientation, page, random, ct, screenAspect).ConfigureAwait(false),
+                "wallhaven" => await WallhavenAsync(filter, orientation, page, random, ct, screenAspect).ConfigureAwait(false),
+                _ => await CollectionsAsync(source, filter, orientation, page, random, ct, screenAspect).ConfigureAwait(false),
+            };
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"[岚屿] {source} 加载失败 {ex.Message}");
             return null;
         }
     }

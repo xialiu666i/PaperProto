@@ -27,8 +27,10 @@ public sealed class SettingsService
     {
         Value.AutoChange ??= new AutoChangeSettings();
         Value.Gallery ??= new GalleryFilter();
-        if (Value.Gallery.Source is not ("mixed" or "photography" or "wallhaven"))
-            Value.Gallery = new GalleryFilter();
+        if (string.IsNullOrEmpty(Value.Gallery.Source) || GalleryFilter.Selected(Value.Gallery.Source).Length == 0)
+            Value.Gallery = Value.Gallery with { Source = "all" };
+        if (Value.AutoSources != null && GalleryFilter.Selected(Value.AutoSources).Length == 0) Value.AutoSources = null;
+        if (Value.Appearance is not ("system" or "light" or "dark")) Value.Appearance = "system";
         Value.History ??= new System.Collections.Generic.List<string>();
         if (Value.RandomSource != "online" && Value.RandomSource != "favorites") Value.RandomSource = "online";
         Value.FeedOrientation = NormalizeOrientation(Value.FeedOrientation);

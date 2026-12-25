@@ -24,6 +24,28 @@ public sealed class ThemeService
         _settings = settings;
     }
 
+    private ResourceDictionary? _lightPalette;
+    public bool IsDark { get; private set; } = true;
+
+    // 仅覆盖界面资源。桌面取色和向 Windows 写入主题色仍由原来的独立开关控制。
+    public void RefreshAppearance()
+    {
+        bool dark = _settings.Value.Appearance switch
+        {
+            "dark" => true,
+            "light" => false,
+            _ => Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                                   "AppsUseLightTheme", 1) is 0,
+        };
+        if (dark == IsDark) return;
+        var dictionaries = Application.Current.Resources.MergedDictionaries;
+        _lightPalette ??= new ResourceDictionary { Source = new Uri("pack://application:,,,/Themes/Light.xaml") };
+        if (dark) dictionaries.Remove(_lightPalette);
+        else dictionaries.Add(_lightPalette);
+        IsDark = dark;
+        System.Diagnostics.Trace.WriteLine($"[岚屿] 外观 {_settings.Value.Appearance}，深色={dark}");
+    }
+
     private string? _lastWallpaperPath;
     private DateTime _lastWriteTime = DateTime.MinValue;
     private int _version;

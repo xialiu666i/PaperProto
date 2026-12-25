@@ -10,8 +10,8 @@ struct PaperProtoApp: App {
             RootView()
                 .environmentObject(library)
                 .environmentObject(settings)
-                .preferredColorScheme(.dark)
-                .tint(Lanyu.lime)
+                .preferredColorScheme(settings.appearance.scheme)
+                .tint(Lanyu.accent)
         }
     }
 }

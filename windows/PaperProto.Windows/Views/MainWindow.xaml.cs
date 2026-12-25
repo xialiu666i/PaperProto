@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     public MainWindow(AppServices services)
     {
         _services = services;
+        services.Theme.RefreshAppearance();
         InitializeComponent();
         RestoreWindowBounds();
 
@@ -69,9 +70,20 @@ public partial class MainWindow : Window
 
     // MARK: - 窗口外观
 
+    internal void RefreshAppearance()
+    {
+        _services.Theme.RefreshAppearance();
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        int dark = _services.Theme.IsDark ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
+        DwmSetWindowAttribute(hwnd, 19, ref dark, sizeof(int));
+    }
+
     protected override void OnActivated(EventArgs e)
     {
         base.OnActivated(e);
+        RefreshAppearance();
         // 窗口回到前台时检查桌面壁纸是否变了（例如用户在系统设置里换了壁纸），是的话重新提取主题色
         _ = _services.Theme.RefreshAsync();
     }
@@ -82,9 +94,7 @@ public partial class MainWindow : Window
         try
         {
             var hwnd = new WindowInteropHelper(this).Handle;
-            int dark = 1;
-            DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
-            DwmSetWindowAttribute(hwnd, 19, ref dark, sizeof(int)); // 旧版 Windows 10 的属性号
+            RefreshAppearance();
             // Windows 11：窗口四角圆角（DWMWA_WINDOW_CORNER_PREFERENCE = 33，DWMWCP_ROUND = 2）；旧系统会忽略
             int corner = 2;
             DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(int));
@@ -171,6 +181,9 @@ public partial class MainWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        // WM_SETTINGCHANGE / WM_THEMECHANGED：系统切换明暗时，在 UI 线程重新取值。
+        if ((msg == 0x001A || msg == 0x031A) && _services.Settings.Value.Appearance == "system")
+            Dispatcher.BeginInvoke(new Action(RefreshAppearance));
         if (msg == WM_GETMINMAXINFO)
         {
             try

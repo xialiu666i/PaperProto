@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var settings: SettingsStore
     @StateObject private var viewModel = FeedViewModel()
+    @State private var showSources = false
     @State private var randomPhoto: PaperPhoto?
     @State private var isRandomLoading = false
     @State private var randomError: String?
@@ -33,6 +34,10 @@ struct HomeView: View {
                 // SwiftUI 的 refreshable 任务会在视图因状态更新重绘时被取消（连带取消网络请求），
                 // 用独立 Task 跑刷新并 await 它的结果，避免请求被取消
                 await Task { await viewModel.refresh() }.value
+            }
+            .sheet(isPresented: $showSources) {
+                SourcePicker(selection: settings.gallery.sources)
+                    .presentationDetents([.large])
             }
             .fullScreenCover(item: $randomPhoto) { photo in
                 WallpaperDetailView(photo: photo, isModal: true)
@@ -79,13 +84,13 @@ struct HomeView: View {
                         let selected = settings.gallery.topic == topic
                         Button {
                             Haptics.tap()
-                            settings.gallery.select(topic: topic)
+                            settings.gallery.topic = topic
                         } label: {
                             Text(topic.rawValue)
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 16)
                                 .frame(minHeight: 38)
-                                .foregroundStyle(selected ? .black : Color.white)
+                                .foregroundStyle(selected ? Color.black : Color.primary)
                                 .background(selected ? Lanyu.lime : Lanyu.surface, in: Capsule())
                         }
                         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -95,22 +100,13 @@ struct HomeView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 14) {
-                    Menu {
-                        ForEach(GallerySource.allCases, id: \.self) { source in
-                            Button {
-                                settings.gallery.select(source: source)
-                            } label: {
-                                if source == settings.gallery.source {
-                                    Label(source.rawValue, systemImage: "checkmark")
-                                } else {
-                                    Text(source.rawValue)
-                                }
-                            }
-                        }
+                    Button {
+                        showSources = true
                     } label: {
-                        Label(settings.gallery.source.rawValue, systemImage: "square.stack")
+                        let count = settings.gallery.activeSources.count
+                        Label(count == 1 ? "选择图库" : "混搭 · \(count)", systemImage: "square.stack")
                     }
-                    .accessibilityLabel("图库，\(settings.gallery.source.rawValue)")
+                    .accessibilityLabel("选择混搭图库")
                     Menu {
                         Picker("图片比例", selection: $settings.gallery.format) {
                             ForEach(WallpaperFormat.allCases, id: \.self) { format in
@@ -123,7 +119,7 @@ struct HomeView: View {
                     Button {
                         settings.gallery.highResolution.toggle()
                     } label: {
-                        Text("4K+").foregroundStyle(settings.gallery.highResolution ? Lanyu.lime : Lanyu.muted)
+                        Text("4K+").foregroundStyle(settings.gallery.highResolution ? Lanyu.accent : Lanyu.muted)
                     }
                     .accessibilityAddTraits(settings.gallery.highResolution ? .isSelected : [])
                     Button {
@@ -217,10 +213,10 @@ struct FeedGridView: View {
         VStack(spacing: 14) {
             Image(systemName: "photo.on.rectangle.angled")
                 .font(.system(size: 34, weight: .medium))
-                .foregroundStyle(.white.opacity(0.5))
+                .foregroundStyle(Lanyu.muted)
             Text(message)
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(Lanyu.muted)
                 .multilineTextAlignment(.center)
             Button("重试") {
                 Task { await viewModel.refresh() }

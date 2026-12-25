@@ -2,14 +2,15 @@
 
 <img src="windows/PaperProto.Windows/Assets/appicon.png" alt="岚屿图标" width="80">
 
-岚屿是一款用于浏览、收藏和更换壁纸的个人应用。iOS 版采用 SwiftUI，Windows 版采用 WPF 和 .NET 8。两端都可浏览摄影和 Wallhaven 图库。
+岚屿是一款用于浏览、收藏和更换壁纸的个人应用。iOS 版采用 SwiftUI，Windows 版采用 WPF 和 .NET 8。两端都支持多源混搭、独立轮换和跟随系统外观。
 
 ## 图库和筛选
 
-- **综合图库**交替展示精选摄影和 Wallhaven。单个图库暂时不可用时，仍可浏览另一图库。
-- **主题**提供自然、城市、海洋、星空、动物、极简和动漫。选择具体主题时切换到 Wallhaven，切回摄影或综合图库会清除主题条件。
-- **4K+** 按原图长边至少 3840 像素筛选。打开「最新」按发布时间浏览，关闭后恢复推荐。
-- **自动换图**沿用发现页的图库、主题和清晰度，轮换比例单独设置。选择收藏作为随机来源时，按比例和清晰度匹配。
+- **发现页**点击「混搭图库」可多选摄影、Wallhaven、维基精选、NASA、ESO 星空和大都会艺术。查看具体主题时临时使用 Wallhaven，切回「全部」恢复混搭。
+- **轮换图库**默认跟随发现页。在「设置」中选择在线随机，关闭「跟随发现页」即可为后台轮换单独勾选图库。独立轮换沿用清晰度和轮换比例，忽略发现页的主题。收藏模式只按比例和清晰度筛选。
+- **图源检测**会检查候选图、缩略图及大图文件头，隐藏本次不可用的来源。结果缓存 10 分钟，可随时点「重新检测」。检测过程保留已保存的选择。
+- **外观**默认跟随系统，也可以在设置中固定为浅色或深色。
+- **4K+** 按原图长边至少 3840 像素筛选。「最新」适用于支持时间排序的图库，馆藏按精选目录浏览。
 
 ## 下载与运行
 
@@ -20,7 +21,11 @@
 
 ### Windows
 
-以下为 CrossOver 环境中的 WPF 离屏渲染，使用 Wallhaven 的示例壁纸。
+以下为 CrossOver 环境中的 WPF 离屏渲染，示例来自 ESO、大都会艺术博物馆和 Wallhaven。
+
+| 浅色 · 星空与艺术混搭 | 深色 · 星空与艺术混搭 |
+|---|---|
+| ![](windows/Screenshots/05-light.jpg) | ![](windows/Screenshots/06-dark.jpg) |
 
 | 发现（自然 · 超宽屏 · 4K+） | 详情页（保存到本地 / 设为桌面壁纸） |
 |---|---|
@@ -92,6 +97,7 @@ PaperProto/
     ├── App/PaperProtoApp.swift
     ├── Model/
     │   ├── PaperModels.swift       # Photo / List 数据模型 + 4K/5K 分级 + 栏目 ID
+    │   ├── Collections.swift       # 精选图录、维基共享资源、NASA 和图源检测
     │   ├── Gallery.swift           # 来源、主题、比例、清晰度、排序和混排
     │   ├── PaperAPI.swift          # GraphQL 客户端（主备双线路）
     │   ├── ImageLoader.swift       # 图片缓存（NSCache + 磁盘 + 降采样解码）+ 缓存清理
@@ -173,6 +179,6 @@ powershell -ExecutionPolicy Bypass -File windows\publish.ps1
 
 ## 数据来源与声明
 
-- 两端均提供精选摄影和 Wallhaven 在线图库，详情页可打开或分享图片来源。
+- 摄影、Wallhaven、维基共享资源和 NASA 通过在线接口获取。ESO 星空和大都会艺术使用共享的精选图录（117 张天文图像、75 件公版作品），只收录尺寸、署名和官方链接。详情页可打开或分享作品来源。
 - 壁纸版权归原作者所有。本项目供个人学习和自用，公开发布或商用前请取得相应授权。
 - `Resources/` 里的快捷指令由本机 `shortcuts sign -m anyone` 用个人 Apple ID 签名；其他设备若导入失败，可用 `Design/make_shortcut.py` 重新生成并签名。

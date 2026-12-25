@@ -66,7 +66,16 @@ struct PaperPhoto: Identifiable, Codable, Hashable {
         return nil
     }
 
-    var galleryName: String { id.hasPrefix("wh-") ? "Wallhaven" : "摄影" }
+    var source: GallerySource {
+        if id.hasPrefix("wh-") { return .wallhaven }
+        if id.hasPrefix("wiki-") { return .commons }
+        if id.hasPrefix("nasa-") { return .nasa }
+        if id.hasPrefix("met-") { return .met }
+        if id.hasPrefix("eso-") { return .eso }
+        return .photography
+    }
+
+    var galleryName: String { source.rawValue }
 
     var titleText: String {
         if let heading, !heading.isEmpty { return heading }

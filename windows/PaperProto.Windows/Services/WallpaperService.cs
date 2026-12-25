@@ -135,7 +135,7 @@ public sealed class WallpaperService
                 ct.ThrowIfCancellationRequested();
                 // 下载大图期间可能切换筛选。仅轮换任务校验最新设置，手动指定的图片不受限制。
                 if (expectedOrientation != null && (_settings.Value.AutoChange.Orientation != expectedOrientation
-                    || _settings.Value.Gallery != expectedGallery))
+                    || _settings.Value.RotationGallery != expectedGallery))
                 {
                     System.Diagnostics.Trace.WriteLine("[岚屿] 轮换筛选已更改，放弃旧的下载结果");
                     throw new OperationCanceledException();

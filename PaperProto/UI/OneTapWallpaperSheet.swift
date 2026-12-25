@@ -32,10 +32,10 @@ struct OneTapWallpaperSheet: View {
                     Button(action: onRun) {
                         Text("已导入，立即换这张")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 42)
-                            .background(.white.opacity(0.14), in: Capsule())
+                            .background(.primary.opacity(0.09), in: Capsule())
                     }
                     .buttonStyle(.plain)
 
@@ -58,7 +58,6 @@ struct OneTapWallpaperSheet: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     private func step(number: String, title: String, detail: String) -> some View {
@@ -71,7 +70,7 @@ struct OneTapWallpaperSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text(detail)
                     .font(.system(size: 12))
                     .foregroundStyle(Lanyu.muted)

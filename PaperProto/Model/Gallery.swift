@@ -1,9 +1,23 @@
 import Foundation
 
 enum GallerySource: String, Codable, CaseIterable {
-    case mixed = "综合"
     case photography = "摄影"
     case wallhaven = "Wallhaven"
+    case commons = "维基精选"
+    case nasa = "NASA"
+    case eso = "ESO 星空"
+    case met = "大都会艺术"
+
+    var icon: String {
+        switch self {
+        case .photography: return "camera"
+        case .wallhaven: return "photo.stack"
+        case .commons: return "mountain.2"
+        case .nasa: return "globe.americas"
+        case .eso: return "sparkles"
+        case .met: return "building.columns"
+        }
+    }
 }
 
 enum GalleryTopic: String, Codable, CaseIterable {
@@ -37,21 +51,23 @@ enum WallpaperFormat: String, Codable, CaseIterable {
 }
 
 struct GalleryFilter: Codable, Equatable {
-    var source: GallerySource = .mixed
+    var sources = Set(GallerySource.allCases)
     var topic: GalleryTopic = .all
     var format: WallpaperFormat = .portrait
     var highResolution = false
     var latest = false
 
-    // 摄影图库未提供主题标签，选中具体主题后由 Wallhaven 搜索，来源菜单同步显示。
-    mutating func select(topic: GalleryTopic) {
-        self.topic = topic
-        if topic != .all { source = .wallhaven }
-    }
+    var activeSources: Set<GallerySource> { topic == .all ? sources : [.wallhaven] }
 
-    mutating func select(source: GallerySource) {
-        self.source = source
-        if source != .wallhaven { topic = .all }
+    // 先迁移旧版单选项，再解码其余条件，避免升级后清掉用户的比例与清晰度。
+    static func saved(_ data: Data) -> GalleryFilter? {
+        guard var fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let old = fields["source"] as? String, fields["sources"] == nil {
+            fields["sources"] = old == "综合" ? ["摄影", "Wallhaven"] : [old]
+        }
+        guard let migrated = try? JSONSerialization.data(withJSONObject: fields),
+              let filter = try? JSONDecoder().decode(Self.self, from: migrated), !filter.sources.isEmpty else { return nil }
+        return filter
     }
 
     func matches(_ photo: PaperPhoto) -> Bool {
@@ -67,35 +83,48 @@ struct GalleryFilter: Codable, Equatable {
 
 enum Gallery {
     static func page(_ filter: GalleryFilter, number: Int, random: Bool = false) async throws -> PhotoPage {
-        switch filter.source {
-        case .photography:
-            return try await photography(filter, number: number, random: random)
-        case .wallhaven:
-            return try await wallhaven(filter, number: number, random: random)
-        case .mixed:
-            // 两个图库各自取同一页，交替排图。一条线路临时离线时仍可浏览另一个图库。
-            async let first = available { try await photography(filter, number: number, random: random) }
-            async let second = available { try await wallhaven(filter, number: number, random: random) }
-            let (photos, walls) = await (first, second)
-            try Task.checkCancellation()
-            guard photos != nil || walls != nil else { throw PaperAPIError.server("暂时无法连接图库，请检查网络后重试") }
-            let left = photos?.entries ?? []
-            let right = walls?.entries ?? []
-            var entries: [PaperPhoto] = []
-            for i in 0..<max(left.count, right.count) {
-                if i < left.count { entries.append(left[i]) }
-                if i < right.count { entries.append(right[i]) }
+        let selected = GallerySource.allCases.filter(filter.activeSources.contains)
+        // 按选中顺序轮流取一张，网络返回顺序不影响排列。随机时每个有结果的源仅投一张候选。
+        let pages = await withTaskGroup(of: (GallerySource, PhotoPage?).self) { group in
+            for source in selected {
+                group.addTask {
+                    do {
+                        if await GalleryHealth.shared.recent(source) == false { return (source, nil) }
+                        return (source, try await load(source, filter: filter, number: number, random: random))
+                    } catch {
+                        if !Task.isCancelled { print("[岚屿] \(source.rawValue) 请求失败 \(error.localizedDescription)") }
+                        return (source, nil)
+                    }
+                }
             }
-            let more = photos?.after != nil || walls?.after != nil
-            return PhotoPage(entries: entries, after: more ? String(number + 1) : nil)
+            var loaded: [GallerySource: PhotoPage] = [:]
+            for await (source, page) in group { loaded[source] = page }
+            return selected.compactMap { loaded[$0] }
         }
+        try Task.checkCancellation()
+        guard !pages.isEmpty else { throw PaperAPIError.server("所选图库暂时无法访问，请重新检测或更换图库") }
+        if random {
+            return PhotoPage(entries: pages.compactMap { $0.entries.randomElement() }, after: nil)
+        }
+        var entries: [PaperPhoto] = []
+        for i in 0..<(pages.map { $0.entries.count }.max() ?? 0) {
+            for page in pages where i < page.entries.count { entries.append(page.entries[i]) }
+        }
+        return PhotoPage(entries: entries, after: pages.contains { $0.after != nil } ? String(number + 1) : nil)
     }
 
-    private static func available(_ load: () async throws -> PhotoPage) async -> PhotoPage? {
-        do { return try await load() }
-        catch {
-            if !Task.isCancelled { print("[岚屿] 综合图库单源请求失败 \(error)") }
-            return nil
+    static func load(_ source: GallerySource, filter: GalleryFilter, number: Int, random: Bool) async throws -> PhotoPage {
+        switch source {
+        case .photography:
+            let result = try await photography(filter, number: number, random: random)
+            if random && result.entries.isEmpty {
+                return try await photography(filter, number: Int.random(in: 1...8), random: false)
+            }
+            return result
+        case .wallhaven:
+            return try await wallhaven(filter, number: number, random: random)
+        case .commons, .nasa, .eso, .met:
+            return try await collections(source, filter: filter, number: number, random: random)
         }
     }
 

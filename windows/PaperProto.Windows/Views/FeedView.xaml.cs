@@ -17,7 +17,6 @@ public partial class FeedView : UserControl
     private readonly FeedViewModel _vm;
     private bool _initialized;
     private bool _randomLoading;
-    private bool _syncingFilters;
 
     public bool HasLoadedOnce => _initialized;
 
@@ -88,30 +87,35 @@ public partial class FeedView : UserControl
 
     private void ShowFilters(GalleryFilter filter)
     {
-        _syncingFilters = true;
-        SourceCombo.SelectedValue = filter.Source;
+        int count = filter.ActiveSources.Length;
+        SourceButton.Content = count == 1 ? "选择图库" : $"混搭图库 · {count}";
         foreach (RadioButton item in TopicOptions.Children)
             item.IsChecked = (string)item.Tag == filter.Topic;
         HdToggle.IsChecked = filter.HighResolution;
         LatestToggle.IsChecked = filter.Latest;
-        _syncingFilters = false;
+    }
+
+    private async void OnSourcesClick(object sender, RoutedEventArgs e)
+    {
+        var selected = SourcePicker.Choose(_services.Api, _vm.Gallery.Source, false, Host!);
+        if (selected == null) return;
+        await ApplyGalleryAsync(_vm.Gallery with { Source = selected, Topic = "" });
     }
 
     private async void OnGalleryChanged(object sender, RoutedEventArgs e)
     {
-        if (_syncingFilters || SourceCombo.SelectedValue is not string source) return;
         var filter = _vm.Gallery;
         if (sender is RadioButton item)
         {
-            // 具体主题由 Wallhaven 检索，切换来源时同步清掉不适用的主题。
-            string topic = (string)item.Tag;
-            filter = filter with { Topic = topic, Source = topic.Length > 0 ? "wallhaven" : source };
-        }
-        else if (sender == SourceCombo)
-        {
-            filter = filter with { Source = source, Topic = "" };
+            // 主题检索临时使用 Wallhaven，切回「全部」时恢复用户勾选的来源。
+            filter = filter with { Topic = (string)item.Tag };
         }
         filter = filter with { HighResolution = HdToggle.IsChecked == true, Latest = LatestToggle.IsChecked == true };
+        await ApplyGalleryAsync(filter);
+    }
+
+    private async Task ApplyGalleryAsync(GalleryFilter filter)
+    {
         if (filter == _vm.Gallery) return;
         ShowFilters(filter);
         Scroller.ScrollToTop();

@@ -1,10 +1,14 @@
 # 岚屿 for Windows
 
-岚屿使用 C#、WPF 和 .NET 8 开发。在线图库提供精选摄影、Wallhaven 和两者的混排结果，图片版权归原作者所有。实现细节见 [Windows 版规格](../WINDOWS_PORT_SPEC.md)。
+岚屿使用 C#、WPF 和 .NET 8 开发。在线图库支持六源混搭，图片版权归原作者所有。实现细节见 [Windows 版规格](../WINDOWS_PORT_SPEC.md)。
 
 ## 界面预览
 
-以下为 CrossOver 环境中的 WPF 离屏渲染，使用 Wallhaven 的示例壁纸。
+以下为 CrossOver 环境中的 WPF 离屏渲染，示例来自 ESO、大都会艺术博物馆和 Wallhaven。
+
+| 浅色 · 星空与艺术混搭 | 深色 · 星空与艺术混搭 |
+|---|---|
+| ![](Screenshots/05-light.jpg) | ![](Screenshots/06-dark.jpg) |
 
 | 发现（自然 · 超宽屏 · 4K+） | 详情页（保存到本地 / 设为桌面壁纸） |
 |---|---|
@@ -14,8 +18,11 @@
 
 ## 功能
 
-- **图库与主题**可选择综合图库、精选摄影或 Wallhaven。自然、城市、海洋、星空、动物、极简、动漫由 Wallhaven 提供。选择具体主题会同步切换来源。
-- **清晰度和排序**可用 4K+ 筛选长边至少 3840 像素的原图，点击「最新」切换到最新发布。在线轮换使用相同的图库、主题和清晰度。收藏只按清晰度和比例筛选。
+- **发现页**点击「混搭图库」可多选摄影、Wallhaven、维基精选、NASA、ESO 星空和大都会艺术。查看具体主题时临时使用 Wallhaven，切回「全部」恢复混搭。
+- **轮换图库**默认跟随发现页。在「设置」中选择在线随机，关闭「跟随发现页」即可为后台轮换单独勾选图库。独立轮换沿用清晰度和轮换比例，忽略发现页的主题。收藏模式只按比例和清晰度筛选。
+- **图源检测**会检查候选图、缩略图及大图文件头，隐藏本次不可用的来源。结果缓存 10 分钟，可随时点「重新检测」。检测过程保留已保存的选择。
+- **外观**默认跟随系统，也可以在设置中固定为浅色或深色。
+- **4K+** 按原图长边至少 3840 像素筛选。「最新」适用于支持时间排序的图库，馆藏按精选目录浏览。
 
 - **带鱼屏**可在「发现 → 超宽屏」浏览 21:9 和 32:9 壁纸。选择「设置 → 自动换壁纸 → 轮换比例 → 超宽屏」后，定时轮换和「立即换一张」会按超宽主屏的比例选图。收藏和在线图库使用相同的匹配规则。没有合适图片时保留当前桌面。
 - **发现页**显示自适应多列瀑布流，顶部可选「全部 / 横屏 / 竖屏 / 超宽屏」。「随机一张」按设置中的来源取图。「换一批」随机选择 1–24 页，重启后保留上次的起始页。滚到底自动加载下一页
@@ -77,6 +84,7 @@ PaperProto.Windows/
 ├─ App.xaml(.cs)            启动、单实例（Mutex + 命名事件唤起已有窗口）、主题色初始化、全局异常兜底
 ├─ Models/                  PaperModels（PaperPhoto / PhotoURLs / PhotoPage）、AppSettings
 ├─ Services/
+│  ├─ Collections.cs       维基共享资源、NASA、精选图录和图源检测
 │  ├─ WallpaperApi.cs       综合图库、精选摄影与 Wallhaven，分页、筛选和随机
 │  ├─ ImageLoader.cs        缩略图 / 预览图内存 + 磁盘缓存、原图下载、WIC 解码
 │  ├─ WallpaperService.cs   原图落盘、注册表填充方式、IDesktopWallpaper / SystemParametersInfo 设壁纸、另存
@@ -92,7 +100,7 @@ PaperProto.Windows/
 ├─ ViewModels/              PhotoItem、FeedViewModel（刷新随机页 / 记住起始页 / 翻页 / 切换比例重置）
 ├─ Controls/                MasonryPanel（瀑布流）、WallpaperCard（卡片）、Spinner
 ├─ Views/                   MainWindow（自绘标题栏 + WindowChrome）、FeedView、DetailView、FavoritesView、CachedView、SettingsView
-├─ Themes/Theme.xaml        深色主题、主题色资源、按钮 / 开关 / 分段选择 / 下拉框 / 细滚动条样式
+├─ Themes/Theme.xaml        浅色和深色主题、壁纸主题色资源、按钮 / 开关 / 分段选择 / 下拉框 / 细滚动条样式
 ├─ Assets/                  app.ico（多尺寸）、appicon.png
 └─ Screenshots/             界面截图（README 用）
 ```

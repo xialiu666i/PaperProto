@@ -4,10 +4,10 @@
         xmlns:views="clr-namespace:PaperProto.Windows.Views"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="岚屿" Width="1200" Height="800" MinWidth="920" MinHeight="620"
-        Background="{StaticResource BgBrush}" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgBrush}" WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="CanResize"
         Icon="/Assets/app.ico" UseLayoutRounding="True" SnapsToDevicePixels="True"
-        FontFamily="{StaticResource UiFont}" Foreground="White"
+        FontFamily="{StaticResource UiFont}" Foreground="{DynamicResource TextPrimaryBrush}"
         Closing="OnWindowClosing" PreviewKeyDown="OnPreviewKeyDown"
         StateChanged="OnWindowStateChanged">
     <!-- 自绘标题栏：与侧栏 / 内容区融为一体（顶部 40px 可拖拽、双击最大化、贴边分屏） -->
@@ -18,7 +18,7 @@
     <Window.Resources>
         <!-- 侧栏导航项 -->
         <Style x:Key="NavRadio" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="#B3FFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
             <Setter Property="Height" Value="44"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -38,14 +38,14 @@
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
                                 <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsMouseOver" Value="True"/>
                                     <Condition Property="IsChecked" Value="False"/>
                                 </MultiTrigger.Conditions>
-                                <Setter TargetName="Bd" Property="Background" Value="#10FFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource DividerBrush}"/>
                             </MultiTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -58,7 +58,7 @@
             <Setter Property="Width" Value="46"/>
             <Setter Property="Height" Value="40"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#D9FFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
             <Setter Property="Template">
@@ -69,11 +69,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1AFFFFFF"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2EFFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PressedBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -105,7 +105,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid x:Name="RootGrid" Background="{StaticResource BgBrush}" TextElement.Foreground="White" TextElement.FontFamily="{StaticResource UiFont}">
+    <Grid x:Name="RootGrid" Background="{DynamicResource BgBrush}" TextElement.Foreground="{DynamicResource TextPrimaryBrush}" TextElement.FontFamily="{StaticResource UiFont}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="180"/>
             <ColumnDefinition Width="*"/>
@@ -116,7 +116,7 @@
         </Grid.RowDefinitions>
 
         <!-- ============ 侧栏底色 + 主题色氛围光（贯穿标题栏到窗口顶部） ============ -->
-        <Border Grid.Column="0" Grid.RowSpan="2" Background="{StaticResource SidebarBrush}" BorderBrush="#10FFFFFF" BorderThickness="0,0,1,0">
+        <Border Grid.Column="0" Grid.RowSpan="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <!-- 主题色氛围光：跟随当前桌面壁纸的主色 -->
                 <Rectangle Opacity="0.34" Height="260" VerticalAlignment="Top" Fill="{DynamicResource AccentGlowBrush}" IsHitTestVisible="False"/>
@@ -136,16 +136,16 @@
         <!-- ============ 标题栏右侧：自绘窗口按钮 ============ -->
         <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
             <Button x:Name="MinButton" Style="{StaticResource CaptionButton}" Click="OnMinimizeClick" ToolTip="最小化">
-                <Path Data="M0,0 H10" Stroke="White" StrokeThickness="1"/>
+                <Path Data="M0,0 H10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1"/>
             </Button>
             <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Click="OnMaximizeClick" ToolTip="最大化 / 还原">
                 <Grid>
-                    <Rectangle x:Name="MaxGlyph" Width="10" Height="10" Stroke="White"/>
-                    <Path x:Name="RestoreGlyph" Data="M0,2 H8 V10 H0 Z M2,2 V0 H10 V8 H8" Stroke="White" Visibility="Collapsed"/>
+                    <Rectangle x:Name="MaxGlyph" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    <Path x:Name="RestoreGlyph" Data="M0,2 H8 V10 H0 Z M2,2 V0 H10 V8 H8" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Visibility="Collapsed"/>
                 </Grid>
             </Button>
             <Button x:Name="CloseButton" Style="{StaticResource CaptionCloseButton}" Click="OnCloseClick" ToolTip="关闭（最小化到托盘）">
-                <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="White"/>
+                <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
             </Button>
         </StackPanel>
 
@@ -189,7 +189,7 @@
 
             <!-- Toast 提示 -->
             <Border x:Name="ToastBorder" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,28"
-                    CornerRadius="18" Background="#F21C1C1E" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="16,10"
+                    CornerRadius="18" Background="#F21C1C1E" BorderBrush="{DynamicResource CardStrokeBrush}" BorderThickness="1" Padding="16,10"
                     Visibility="Collapsed" IsHitTestVisible="False" Panel.ZIndex="10">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.45" Color="Black"/>
@@ -203,14 +203,14 @@
 
             <!-- 确认弹层 -->
             <Grid x:Name="ConfirmOverlay" Visibility="Collapsed" Background="#B3000000" Panel.ZIndex="20">
-                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="390" CornerRadius="20" Background="#1C1C1E"
-                        BorderBrush="#26FFFFFF" BorderThickness="1" Padding="22,20">
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="390" CornerRadius="20" Background="{DynamicResource PopupBrush}"
+                        BorderBrush="{DynamicResource CardStrokeBrush}" BorderThickness="1" Padding="22,20">
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="32" ShadowDepth="6" Opacity="0.5" Color="Black"/>
                     </Border.Effect>
                     <StackPanel>
-                        <TextBlock x:Name="ConfirmTitle" FontSize="16" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="ConfirmMessage" FontSize="13" Foreground="#99FFFFFF" TextWrapping="Wrap" LineHeight="20" Margin="0,8,0,0"/>
+                        <TextBlock x:Name="ConfirmTitle" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="ConfirmMessage" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="20" Margin="0,8,0,0"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                             <Button Content="取消" Style="{StaticResource SmallSecondaryPill}" Height="34" Padding="18,0" Click="OnConfirmCancel"/>
                             <Button x:Name="ConfirmOkButton" Content="确定" Style="{StaticResource SmallPrimaryPill}" Height="34" Padding="18,0" Margin="10,0,0,0" Click="OnConfirmOk"/>

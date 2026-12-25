@@ -7,10 +7,6 @@ enum RandomPicker {
             do {
                 let page = try await Gallery.page(filter, number: 1, random: true)
                 if let photo = page.entries.randomElement() { return photo }
-                if filter.source == .photography {
-                    let fallback = try await Gallery.page(filter, number: Int.random(in: 1...8))
-                    return fallback.entries.randomElement()
-                }
                 return nil
             } catch {
                 try Task.checkCancellation()
@@ -18,7 +14,7 @@ enum RandomPicker {
                 guard filter.topic == .all else { throw error }
                 print("[岚屿] 在线随机失败，尝试匹配的收藏 \(error.localizedDescription)")
                 let favorites = await MainActor.run { LibraryStore.shared.favorites }
-                guard let photo = favorites.filter(filter.matches).randomElement() else { throw error }
+                guard let photo = favorites.filter({ filter.activeSources.contains($0.source) && filter.matches($0) }).randomElement() else { throw error }
                 return photo
             }
         }

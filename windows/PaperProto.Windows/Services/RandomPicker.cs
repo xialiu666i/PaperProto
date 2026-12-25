@@ -29,7 +29,7 @@ public sealed class RandomPicker
             try
             {
                 var page = await _api.PhotosAsync(filter, orientation, 1, true, ct, screenAspect).ConfigureAwait(false);
-                if (page.Entries.Count == 0 && filter.Source == "photography")
+                if (page.Entries.Count == 0 && filter.ActiveSources.SequenceEqual(new[] { "photography" }))
                     page = await _api.PhotosAsync(filter, orientation, Random.Shared.Next(1, 9), false, ct, screenAspect).ConfigureAwait(false);
                 if (page.Entries.Count > 0) return Choose(page.Entries, history);
                 return null;
@@ -37,7 +37,7 @@ public sealed class RandomPicker
             catch (WallpaperException ex) when (filter.Topic.Length == 0)
             {
                 Trace.WriteLine($"[岚屿] 在线随机失败，查找符合 {orientation} 的收藏：{ex.Message}");
-                var fallback = PickFromFavorites(filter, orientation, screenAspect, history);
+                var fallback = PickFromFavorites(filter, orientation, screenAspect, history, onlineFallback: true);
                 if (fallback != null) return fallback;
                 throw;
             }
@@ -45,9 +45,11 @@ public sealed class RandomPicker
         return PickFromFavorites(filter, orientation, screenAspect, history);
     }
 
-    private PaperPhoto? PickFromFavorites(GalleryFilter filter, string orientation, double screenAspect, IReadOnlyList<string>? history)
+    private PaperPhoto? PickFromFavorites(GalleryFilter filter, string orientation, double screenAspect, IReadOnlyList<string>? history, bool onlineFallback = false)
     {
-        var matches = _library.Snapshot().Where(p => p.Matches(orientation, screenAspect)
+        var sources = filter.ActiveSources;
+        var matches = _library.Snapshot().Where(p => (!onlineFallback || sources.Contains(p.Source))
+            && p.Matches(orientation, screenAspect)
             && (!filter.HighResolution || p.ResolutionLabel != null)).ToList();
         return matches.Count > 0 ? Choose(matches, history) : null;
     }

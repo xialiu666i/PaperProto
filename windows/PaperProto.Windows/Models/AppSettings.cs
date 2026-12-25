@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace PaperProto.Windows.Models;
 
@@ -8,6 +10,13 @@ public sealed class AppSettings
 {
     /// <summary>随机来源：online / favorites</summary>
     public string RandomSource { get; set; } = "online";
+
+    public string Appearance { get; set; } = "system";
+    public string? AutoSources { get; set; }
+
+    // 默认跟随发现页；自选轮换源后只继承清晰度，主题搜索仍只适用于发现页。
+    [JsonIgnore]
+    public GalleryFilter RotationGallery => AutoSources == null ? Gallery : Gallery with { Source = AutoSources, Topic = "" };
 
     public GalleryFilter Gallery { get; set; } = new();
 
@@ -49,6 +58,8 @@ public sealed class AppSettings
         {
             RandomSource = RandomSource,
             Gallery = Gallery,
+            Appearance = Appearance,
+            AutoSources = AutoSources,
             FeedOrientation = FeedOrientation,
             AutoChange = new AutoChangeSettings
             {
@@ -70,7 +81,26 @@ public sealed class AppSettings
 }
 
 /// 发现页与自动轮换共用在线图库条件，屏幕比例分别保存。
-public sealed record GalleryFilter(string Source = "mixed", string Topic = "", bool HighResolution = false, bool Latest = false);
+public sealed record GalleryFilter(string Source = "all", string Topic = "", bool HighResolution = false, bool Latest = false)
+{
+    public static readonly Dictionary<string, string> Sources = new()
+    {
+        ["photography"] = "精选摄影", ["wallhaven"] = "Wallhaven", ["commons"] = "维基精选",
+        ["nasa"] = "NASA", ["eso"] = "ESO 星空", ["met"] = "大都会艺术",
+    };
+
+    public static string[] Selected(string value)
+    {
+        // 旧版 mixed 固定代表摄影与 Wallhaven。多选按固定顺序保存，保证设置比较稳定。
+        if (value == "mixed") return new[] { "photography", "wallhaven" };
+        if (value == "all") return Sources.Keys.ToArray();
+        var ids = value.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        return Sources.Keys.Where(ids.Contains).ToArray();
+    }
+
+    [JsonIgnore]
+    public string[] ActiveSources => Topic.Length == 0 ? Selected(Source) : new[] { "wallhaven" };
+}
 
 public sealed class AutoChangeSettings
 {

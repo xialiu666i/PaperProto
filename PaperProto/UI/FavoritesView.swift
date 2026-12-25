@@ -40,10 +40,10 @@ struct FavoritesView: View {
         VStack(spacing: 14) {
             Image(systemName: "heart")
                 .font(.system(size: 40, weight: .medium))
-                .foregroundStyle(Lanyu.lime)
+                .foregroundStyle(Lanyu.accent)
             Text("还没有收藏的壁纸")
                 .font(.headline)
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(Lanyu.muted)
             Text("轻点壁纸右上角的心形，把喜欢的照片留在这里。")
                 .font(.footnote)
                 .foregroundStyle(Lanyu.muted)

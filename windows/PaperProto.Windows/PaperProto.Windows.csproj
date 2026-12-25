@@ -21,6 +21,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../Resources/gallery.json" LogicalName="gallery.json" />
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\appicon.png" />
   </ItemGroup>

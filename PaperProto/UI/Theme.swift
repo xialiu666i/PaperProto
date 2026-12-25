@@ -41,10 +41,20 @@ enum Haptics {
 }
 
 enum Lanyu {
-    static let canvas = Color(white: 0.055)
-    static let surface = Color(white: 0.107)
+    // 正文强调色和亮底按钮分开：浅色下用深苔绿保证文字对比度。
+    static let canvas = adaptive(0xF4F6F3, 0x0F1013)
+    static let surface = adaptive(0xFFFFFF, 0x1C1E23)
+    static let accent = adaptive(0x356327, 0xD6FF29)
     static let lime = Color(red: 0.84, green: 1, blue: 0.16)
-    static let muted = Color(white: 0.7)
+    static let muted = adaptive(0x536052, 0xB7BCC6)
+
+    private static func adaptive(_ light: Int, _ dark: Int) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
     static let coral = Color(red: 1, green: 0.39, blue: 0.42)
 }
 

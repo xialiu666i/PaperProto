@@ -12,11 +12,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Tab" Property="Background" Value="#14FFFFFF"/>
+                                <Setter TargetName="Tab" Property="Background" Value="{DynamicResource DividerBrush}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Tab" Property="Background" Value="#21D6FF29"/>
-                                <Setter Property="Foreground" Value="{StaticResource BrandBrush}"/>
+                                <Setter TargetName="Tab" Property="Background" Value="{DynamicResource EmphasisSoftBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource EmphasisBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -29,16 +29,16 @@
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="Toggle" Background="{StaticResource CardBrush}" Padding="12,0" CornerRadius="10">
+                        <Border x:Name="Toggle" Background="{DynamicResource CardBrush}" Padding="12,0" CornerRadius="10">
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Toggle" Property="Background" Value="#22FFFFFF"/>
+                                <Setter TargetName="Toggle" Property="Background" Value="{DynamicResource HoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Toggle" Property="Background" Value="{StaticResource BrandBrush}"/>
@@ -50,7 +50,7 @@
             </Setter>
         </Style>
     </UserControl.Resources>
-    <Grid Background="{StaticResource BgBrush}">
+    <Grid Background="{DynamicResource BgBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -100,12 +100,8 @@
 
         <DockPanel Grid.Row="1" Margin="28,0,28,18">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <ComboBox x:Name="SourceCombo" Width="128" MinWidth="0" Style="{StaticResource DarkComboBox}"
-                          SelectedValuePath="Tag" SelectionChanged="OnGalleryChanged" ToolTip="在线图库">
-                    <ComboBoxItem Content="综合图库" Tag="mixed"/>
-                    <ComboBoxItem Content="精选摄影" Tag="photography"/>
-                    <ComboBoxItem Content="Wallhaven" Tag="wallhaven"/>
-                </ComboBox>
+                <Button x:Name="SourceButton" MinWidth="112" Height="36" Style="{StaticResource SecondaryPill}"
+                        Click="OnSourcesClick" ToolTip="选择要混搭的图库"/>
                 <ToggleButton x:Name="HdToggle" Content="4K+" Style="{StaticResource FilterSwitch}"
                               Click="OnGalleryChanged" ToolTip="仅显示长边至少 3840 像素的图片"/>
                 <ToggleButton x:Name="LatestToggle" Content="最新" Style="{StaticResource FilterSwitch}"
@@ -160,13 +156,13 @@
             <!-- 首次加载态 -->
             <StackPanel x:Name="LoadingPanel" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,150,0,0" Visibility="Collapsed">
                 <controls:Spinner Width="26" Height="26" HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
-                <TextBlock Text="正在加载壁纸…" FontSize="12" Foreground="#8CFFFFFF" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                <TextBlock Text="正在加载壁纸…" FontSize="12" Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
             </StackPanel>
 
             <!-- 错误态 -->
             <StackPanel x:Name="ErrorPanel" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="32,130,32,0" Visibility="Collapsed">
-                <Path Style="{StaticResource LineIcon}" Data="{StaticResource AlertShape}" Width="36" Height="36" Stroke="{StaticResource BrandBrush}" StrokeThickness="2" HorizontalAlignment="Center"/>
-                <TextBlock x:Name="ErrorText" FontSize="13" Foreground="#B3FFFFFF" TextAlignment="Center" TextWrapping="Wrap"
+                <Path Style="{StaticResource LineIcon}" Data="{StaticResource AlertShape}" Width="36" Height="36" Stroke="{DynamicResource EmphasisBrush}" StrokeThickness="2" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="ErrorText" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" TextAlignment="Center" TextWrapping="Wrap"
                            MaxWidth="440" Margin="0,12,0,0" LineHeight="20"/>
                 <Button Content="重试" Style="{StaticResource PrimaryPill}" Height="36" Padding="24,0" Margin="0,16,0,0"
                         HorizontalAlignment="Center" Click="OnRetryClick"/>

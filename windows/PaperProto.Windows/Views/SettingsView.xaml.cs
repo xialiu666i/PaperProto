@@ -77,6 +77,10 @@ public partial class SettingsView : UserControl
         try
         {
             var s = _services.Settings.Value;
+            foreach (RadioButton choice in AppearanceOptions.Children)
+                choice.IsChecked = (string)choice.Tag == s.Appearance;
+            RotationCard.Visibility = s.RandomSource == "favorites" ? Visibility.Collapsed : Visibility.Visible;
+            RotationSources.Content = s.AutoSources == null ? "跟随发现页" : $"自选图库 · {s.RotationGallery.ActiveSources.Length}";
             SourceOnline.IsChecked = s.RandomSource != "favorites";
             SourceFavorites.IsChecked = s.RandomSource == "favorites";
 
@@ -158,6 +162,18 @@ public partial class SettingsView : UserControl
     }
 
     // MARK: - 随机来源
+
+    private void OnRotationSourcesClick(object sender, RoutedEventArgs e)
+    {
+        var selected = SourcePicker.Choose(_services.Api, _services.Settings.Value.AutoSources, true, _host);
+        if (selected != null) _services.Settings.Update(s => s.AutoSources = selected == "" ? null : selected);
+    }
+
+    private void OnAppearanceClick(object sender, RoutedEventArgs e)
+    {
+        _services.Settings.Update(s => s.Appearance = (string)((RadioButton)sender).Tag);
+        _host.RefreshAppearance();
+    }
 
     private void OnRandomSourceChanged(object sender, RoutedEventArgs e)
     {

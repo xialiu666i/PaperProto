@@ -91,7 +91,7 @@ public sealed class AutoWallpaperService : IDisposable
         {
             var s = _settings.Value;
             string orientation = s.AutoChange.Orientation;
-            var gallery = s.Gallery;
+            var gallery = s.RotationGallery;
             bool useFavorites = s.RandomSource == "favorites";
 
             double screenAspect = 0;
