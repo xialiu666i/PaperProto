@@ -64,7 +64,8 @@ impl Ui {
         if self.picker.is_some() {
             self.source_page(c);
         }
-        if !self.toast.is_empty() {
+        // 系统切换显示模式时可能短暂报告很小的客户区，等尺寸恢复再绘制换图提示。
+        if !self.toast.is_empty() && c.w >= 250 {
             let width = (self.toast.chars().count() as i32 * 15 + 44).clamp(180, c.w - 70);
             let r = Rect((c.w - width) / 2, c.h - 70, width, 42);
             c.boxed(r, c.p.fg, 10);

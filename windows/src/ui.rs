@@ -90,8 +90,10 @@ enum Event {
     Detail(u64, Result<Bitmap>),
     Random(Result<Box<Photo>>),
     Action(Result<String>),
+    Applied(Result<()>),
     Probed(Vec<&'static str>),
     Color(Option<[u8; 3]>),
+    ColorError(String),
     Update(Result<Option<Release>>),
     Progress(u64),
     Downloaded(Result<PathBuf>),
@@ -252,7 +254,8 @@ impl Ui {
             let rgb = source.as_ref().and_then(|(p, _)| pictures::color(p).ok());
             if sync && system::current().as_ref() == source.as_ref().map(|v| &v.0) {
                 if let Err(e) = system::sync(rgb) {
-                    return Event::Action(Err(e));
+                    log(&format!("图库同步系统主题色失败：{e:#}"));
+                    return Event::ColorError(e.to_string());
                 }
             }
             Event::Color(rgb)
@@ -465,6 +468,19 @@ impl Ui {
                     Err(e) => self.notify(e.to_string()),
                 }
             }
+            Event::Applied(result) => {
+                self.working = false;
+                match result {
+                    Ok(()) => {
+                        self.notify("已设为桌面壁纸");
+                        self.refresh_wallpaper(true);
+                    }
+                    Err(e) => {
+                        log(&format!("设置壁纸失败：{e:#}"));
+                        self.notify(format!("设置壁纸失败：{e}"));
+                    }
+                }
+            }
             Event::Action(result) => {
                 self.working = false;
                 match result {
@@ -484,6 +500,7 @@ impl Ui {
                 self.last_probe = Some(Instant::now());
                 self.available = Some(ids);
             }
+            Event::ColorError(error) => self.notify(format!("同步系统主题色失败：{error}")),
             Event::Color(Some(rgb)) => {
                 self.palette = Palette::new(system::dark(&self.settings), rgb)
             }
@@ -695,12 +712,11 @@ impl Ui {
                     }
                 }
             }
-            Set(i) => {
+            Set(i) if !self.working => {
                 if let Some(photo) = self.photo(i).cloned() {
-                    self.task(move || {
-                        system::set_photo(&photo, None)?;
-                        Ok("已设为桌面壁纸".into())
-                    });
+                    self.working = true;
+                    self.send
+                        .work(move || Event::Applied(apply_selected(&photo)));
                 }
             }
             Save => {

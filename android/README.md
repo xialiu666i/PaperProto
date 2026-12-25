@@ -1,6 +1,6 @@
 # 岚屿 Android
 
-支持 Android 10 及以上。在手机上打开[已签名的 v0.5.2 安装包](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.2/Lanyu-Android-0.5.2.apk)，按系统提示安装。
+支持 Android 10 及以上。在手机上打开[已签名的 v0.5.3 安装包](https://github.com/xialiu666i/PaperProto/releases/download/v0.5.3/Lanyu-Android-0.5.3.apk)，按系统提示安装。
 
 | 原图详情 | 设置壁纸 | 混搭图库 | 定时轮换 |
 |---|---|---|---|

@@ -218,6 +218,10 @@ pub fn sync(color: Option<[u8; 3]>) -> Result<()> {
             }
         }
         next["accentPalette"] = json!(STANDARD.encode(palette));
+        // 图库收到桌面变化时也会取色。换图任务已经同步过相同颜色时，避免再次广播。
+        if next == before {
+            return Ok(());
+        }
     }
     if let Err(e) = write_colors(&next) {
         if let Err(err) = write_colors(&before) {
@@ -233,7 +237,7 @@ pub fn sync(color: Option<[u8; 3]>) -> Result<()> {
 
 // IDesktopWallpaper 只使用 SetWallpaper。传空显示器标识可同时设置所有屏幕。
 unsafe fn set_all(path: *const u16) -> bool {
-    let cls = GUID::from_u128(0xc2cf3110_460e_4fc1_b9d0_8a9c0c9cc4bd);
+    let cls = windows_sys::Win32::UI::Shell::DesktopWallpaper;
     let iid = GUID::from_u128(0xb92b56a9_8b55_4e14_9a89_0199bbb6f93b);
     let hr = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
     let mut object = null_mut();

@@ -265,6 +265,12 @@ pub fn run(background: bool) -> Result<()> {
         });
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+            // Shell 可能在本线程创建自己的窗口，私有消息编号只在各自窗口内有效。
+            if msg.hwnd != hwnd {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+                continue;
+            }
             match msg.message {
                 WM_TIMER if msg.wParam == 1 => scheduler.start(false),
                 WM_TIMER if msg.wParam == 2 => {
@@ -342,9 +348,51 @@ pub fn run(background: bool) -> Result<()> {
     }
     Ok(())
 }
+// 与定时轮换一样，手动换图也在短进程中调用桌面和配色 API。
+// 通过匿名管道传递这次选中的照片，避免命令行截断长 URL 或复用过期的缓存记录。
+pub fn apply_selected(photo: &data::Photo) -> Result<()> {
+    let mut child = Command::new(env::current_exe()?)
+        .arg("--apply")
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()?;
+    let pipe = child
+        .stdin
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("无法连接换图任务"))?;
+    let sent = serde_json::to_writer(pipe, photo);
+    let output = child.wait_with_output()?;
+    sent?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr);
+        ensure!(
+            !detail.trim().is_empty(),
+            "换图任务异常退出（{}）",
+            output.status
+        );
+        anyhow::bail!("{}", detail.trim());
+    }
+    Ok(())
+}
+
 pub fn start() -> Result<()> {
     let args: Vec<String> = env::args().collect();
     let mode = args.get(1).map(String::as_str).unwrap_or("");
+    if mode == "--apply" {
+        let photo = serde_json::from_reader(std::io::stdin().lock())?;
+        if let Err(e) = system::set_photo(&photo, None) {
+            eprintln!("{e}");
+            return Err(e);
+        }
+        // 即便用户已在下载过程中关窗，托盘仍需按手动换图时间重新计时。
+        tray_command(RELOAD);
+        log(&format!(
+            "手动换图完成 {} {}",
+            photo.source(),
+            photo.resolution()
+        ));
+        return Ok(());
+    }
     if matches!(mode, "--rotate" | "--now") {
         unsafe {
             SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
