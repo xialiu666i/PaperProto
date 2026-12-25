@@ -34,8 +34,8 @@ targets:
       path: PaperProto/Support/Info.plist
       properties:
         CFBundleDisplayName: 岚屿
-        CFBundleShortVersionString: "0.5.0"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "0.5.1"
+        CFBundleVersion: "7"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

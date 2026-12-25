@@ -1,3 +1,4 @@
+mod settings;
 mod view;
 mod window;
 use crate::{
@@ -158,7 +159,6 @@ struct Ui {
     toast: String,
     mouse: (i32, i32),
     hits: Hits,
-    icon: HICON,
     release: Option<Release>,
     update_status: String,
     checking: bool,
@@ -167,7 +167,7 @@ struct Ui {
 }
 
 impl Ui {
-    fn new(hwnd: HWND, icon: HICON, send: SenderUi) -> Result<Self> {
+    fn new(hwnd: HWND, send: SenderUi) -> Result<Self> {
         let s = settings()?;
         let page = s
             .start_cursor
@@ -209,7 +209,6 @@ impl Ui {
             toast: String::new(),
             mouse: (-1, -1),
             hits: vec![],
-            icon,
             release: None,
             update_status: String::new(),
             checking: false,

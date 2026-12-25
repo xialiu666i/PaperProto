@@ -1,4 +1,5 @@
 use super::*;
+use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 pub(super) fn browse(hwnd: HWND, url: &str) -> Result<()> {
     ensure!(
         url.starts_with("https://") || url.starts_with("http://"),
@@ -100,6 +101,8 @@ pub(super) fn menu(hwnd: HWND, labels: &[String], chosen: Option<usize>) -> Opti
     }
 }
 thread_local! {
+    static CAPTION_HOVER:std::cell::Cell<u32>=const{std::cell::Cell::new(0)};
+    static CAPTION_PRESS:std::cell::Cell<u32>=const{std::cell::Cell::new(0)};
     static APP:RefCell<Option<Ui>>=const{RefCell::new(None)};
     static SURFACE:RefCell<Surface>=RefCell::new(Surface::default());
 }
@@ -110,8 +113,167 @@ fn redraw(hwnd: HWND) {
         InvalidateRect(hwnd, null(), 0);
     }
 }
+const BUTTONS: [u32; 3] = [HTMINBUTTON, HTMAXBUTTON, HTCLOSE];
+fn caption_rect(width: i32, i: usize) -> Rect {
+    Rect(width - 46 * (3 - i as i32), 0, 46, 36)
+}
+pub(super) fn draw_caption(c: &mut Canvas, maximized: bool) {
+    let hover = CAPTION_HOVER.get();
+    for (i, &id) in BUTTONS.iter().enumerate() {
+        let r = caption_rect(c.w, i);
+        let mut fg = c.p.fg;
+        if hover == id {
+            if id == HTCLOSE {
+                c.boxed(r, 0xc42b35, 0);
+                fg = 0xffffff;
+            } else {
+                c.boxed(r, c.p.hover, 0);
+            }
+        }
+        let x = r.0 + 18;
+        let y = 13;
+        match id {
+            HTMINBUTTON => c.boxed(Rect(x, y + 5, 10, 1), fg, 0),
+            HTMAXBUTTON => {
+                let size = if maximized { 8 } else { 10 };
+                let bg = if hover == id { c.p.hover } else { c.p.bg };
+                if maximized {
+                    c.boxed(Rect(x + 2, y, 9, 9), fg, 2);
+                    c.boxed(Rect(x + 3, y + 1, 7, 7), bg, 1);
+                }
+                let front = Rect(x, y + 10 - size, size + 1, size + 1);
+                c.boxed(front, fg, 2);
+                c.boxed(front.inset(1), bg, 1);
+            }
+            _ => {
+                c.line(x, y, &[(0, 0), (10, 10)], fg);
+                c.line(x, y, &[(10, 0), (0, 10)], fg);
+            }
+        }
+    }
+}
+fn hover_caption(hwnd: HWND, button: u32) {
+    if CAPTION_HOVER.replace(button) != button {
+        redraw(hwnd);
+    }
+}
+unsafe fn frame_hit(hwnd: HWND, pt: POINT) -> u32 {
+    let mut bounds = RECT::default();
+    GetClientRect(hwnd, &mut bounds);
+    let dpi = crate::draw::scale(hwnd);
+    let width = (bounds.right as f64 / dpi).ceil() as i32;
+    let pos = (
+        (pt.x as f64 / dpi).floor() as i32,
+        (pt.y as f64 / dpi).floor() as i32,
+    );
+    // 非客户区使用屏幕坐标，先转客户区再换算 DPI，兼容主屏左侧的负坐标显示器。
+    if IsZoomed(hwnd) == 0 {
+        let border = (6.0 * dpi).round() as i32;
+        let left = pt.x < border;
+        let right = pt.x >= bounds.right - border;
+        if pt.y < border {
+            return if left {
+                HTTOPLEFT
+            } else if right {
+                HTTOPRIGHT
+            } else {
+                HTTOP
+            };
+        }
+        if pt.y >= bounds.bottom - border {
+            return if left {
+                HTBOTTOMLEFT
+            } else if right {
+                HTBOTTOMRIGHT
+            } else {
+                HTBOTTOM
+            };
+        }
+        if left {
+            return HTLEFT;
+        }
+        if right {
+            return HTRIGHT;
+        }
+    }
+    // 返回 HTMAXBUTTON 让 Windows 11 识别贴靠布局，按钮按下和移出仍按自绘区域处理。
+    for (i, &id) in BUTTONS.iter().enumerate() {
+        if caption_rect(width, i).has(pos) {
+            return id;
+        }
+    }
+    if pos.1 >= 40 {
+        return HTCLIENT;
+    }
+    // 详情页返回按钮和标题区重叠，优先让可点击控件收到消息。
+    if APP.with(|slot| {
+        slot.try_borrow()
+            .is_ok_and(|ui| ui.as_ref().is_some_and(|ui| ui.hit(pos).is_some()))
+    }) {
+        HTCLIENT
+    } else {
+        HTCAPTION
+    }
+}
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> isize {
     match msg {
+        WM_NCCALCSIZE => {
+            // 最大化的窗口外框通常超出工作区。仅裁掉这部分，避免任务栏遮住内容。
+            if IsZoomed(hwnd) != 0 {
+                let rect = &mut *(lp as *mut RECT);
+                let mut monitor = MONITORINFO {
+                    cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                    ..Default::default()
+                };
+                if GetMonitorInfoW(
+                    MonitorFromRect(rect, MONITOR_DEFAULTTONEAREST),
+                    &mut monitor,
+                ) != 0
+                {
+                    let work = monitor.rcWork;
+                    rect.left = rect.left.max(work.left);
+                    rect.top = rect.top.max(work.top);
+                    rect.bottom = rect.bottom.min(work.bottom);
+                    rect.right = rect.right.min(work.right);
+                }
+            }
+            return 0;
+        }
+        WM_NCACTIVATE => return DefWindowProcW(hwnd, msg, wp, -1),
+        WM_NCHITTEST => {
+            let mut pt = POINT {
+                x: lp as i16 as i32,
+                y: (lp >> 16) as i16 as i32,
+            };
+            ScreenToClient(hwnd, &mut pt);
+            return frame_hit(hwnd, pt) as isize;
+        }
+        WM_NCMOUSEMOVE => {
+            let button = wp as u32;
+            if BUTTONS.contains(&button) {
+                let mut tracking = TRACKMOUSEEVENT {
+                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE | TME_NONCLIENT,
+                    hwndTrack: hwnd,
+                    dwHoverTime: 0,
+                };
+                TrackMouseEvent(&mut tracking);
+                hover_caption(hwnd, button);
+            } else {
+                hover_caption(hwnd, 0);
+            }
+        }
+        WM_NCMOUSELEAVE => hover_caption(hwnd, 0),
+        WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if BUTTONS.contains(&(wp as u32)) => {
+            SetCapture(hwnd);
+            CAPTION_PRESS.set(wp as u32);
+            return 0;
+        }
+        WM_CAPTURECHANGED => {
+            if CAPTION_PRESS.replace(0) != 0 {
+                hover_caption(hwnd, 0);
+            }
+        }
         WM_ERASEBKGND => return 1,
         WM_PAINT => {
             let painted = APP.with(|slot| {
@@ -124,7 +286,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: usize, lp: isize
                     surface
                         .borrow_mut()
                         .paint(hwnd, ui.mouse, ui.palette, &mut hits, |canvas| {
-                            ui.render(canvas)
+                            ui.render(canvas, IsZoomed(hwnd) != 0);
                         })
                 });
                 ui.hits = hits;
@@ -186,12 +348,12 @@ impl Ui {
             .map(|(_, a)| *a)
     }
     fn drag_scroll(&mut self, y: i32) {
-        let top = if self.tab == 0 { 130 } else { 82 };
+        let top = view::content_top(self.tab);
         let mut client = RECT::default();
         unsafe {
             GetClientRect(self.hwnd, &mut client);
         }
-        let h = (client.bottom as f64 / crate::draw::scale(self.hwnd)) as i32 - top;
+        let h = (client.bottom as f64 / crate::draw::scale(self.hwnd)).ceil() as i32 - top;
         let thumb = (h * h / (self.max_scroll + h).max(1)).max(25);
         self.offset = ((y - top - thumb / 2) as f64 / (h - thumb).max(1) as f64
             * self.max_scroll as f64)
@@ -199,6 +361,28 @@ impl Ui {
         redraw(self.hwnd);
     }
     fn input(&mut self, msg: &MSG) -> Option<Action> {
+        // 非客户区按下后已捕获鼠标，释放时收到的是客户区消息。拖出按钮再松开应取消点击。
+        let pressed = CAPTION_PRESS.get();
+        if pressed != 0 && matches!(msg.message, WM_MOUSEMOVE | WM_LBUTTONUP) {
+            let (x, y) = point(msg.lParam, 1.0);
+            unsafe {
+                let hit = frame_hit(self.hwnd, POINT { x, y });
+                hover_caption(self.hwnd, if hit == pressed { hit } else { 0 });
+                if msg.message == WM_LBUTTONUP {
+                    ReleaseCapture();
+                    if hit == pressed {
+                        let cmd = match hit {
+                            HTMINBUTTON => SC_MINIMIZE,
+                            HTCLOSE => SC_CLOSE,
+                            _ if IsZoomed(self.hwnd) != 0 => SC_RESTORE,
+                            _ => SC_MAXIMIZE,
+                        };
+                        PostMessageW(self.hwnd, WM_SYSCOMMAND, cmd as usize, 0);
+                    }
+                }
+            }
+            return None;
+        }
         match msg.message {
             WM_LBUTTONDOWN if self.picker.is_none() && self.detail.is_none() => {
                 let pos = point(msg.lParam, crate::draw::scale(self.hwnd));
@@ -206,7 +390,8 @@ impl Ui {
                 unsafe {
                     GetClientRect(self.hwnd, &mut bounds);
                 }
-                if pos.0 >= (bounds.right as f64 / crate::draw::scale(self.hwnd)) as i32 - 14
+                if pos.1 >= view::content_top(self.tab)
+                    && pos.0 >= (bounds.right as f64 / crate::draw::scale(self.hwnd)) as i32 - 14
                     && self.max_scroll > 0
                 {
                     unsafe {
@@ -228,6 +413,17 @@ impl Ui {
                     self.drag_scroll(pos.1);
                     return None;
                 }
+                if self.mouse == (-1, -1) {
+                    let mut tracking = TRACKMOUSEEVENT {
+                        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                        dwFlags: TME_LEAVE,
+                        hwndTrack: self.hwnd,
+                        dwHoverTime: 0,
+                    };
+                    unsafe {
+                        TrackMouseEvent(&mut tracking);
+                    }
+                }
                 let changed = self.hit(pos) != self.hit(self.mouse);
                 self.mouse = pos;
                 if changed {
@@ -238,6 +434,10 @@ impl Ui {
                         SetCursor(LoadCursorW(null_mut(), IDC_HAND));
                     }
                 }
+            }
+            WM_MOUSELEAVE => {
+                self.mouse = (-1, -1);
+                redraw(self.hwnd);
             }
             WM_MOUSEWHEEL if self.picker.is_none() && self.detail.is_none() => {
                 let delta = (msg.wParam >> 16) as i16 as i32;
@@ -317,11 +517,30 @@ pub fn run() -> Result<()> {
             WS_EX_APPWINDOW,
             bounds,
         )?;
-        let mut icons = shell::window_icons(hwnd);
+        let mut _icons = shell::window_icons(hwnd);
+        // 窗口保留原生缩放、阴影和系统菜单，仅把标题栏区域交给图库绘制。
+        let border = DWMWA_COLOR_NONE;
+        let hr = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            (&border as *const u32).cast(),
+            4,
+        );
+        if hr < 0 {
+            log(&format!("系统保留默认外框颜色：{hr:#x}"));
+        }
+        SetWindowPos(
+            hwnd,
+            null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
         let (tx, rx) = mpsc::channel();
         let ui = Ui::new(
             hwnd,
-            icons.large,
             SenderUi {
                 hwnd: hwnd as usize,
                 tx,
@@ -349,6 +568,7 @@ pub fn run() -> Result<()> {
             if matches!(
                 msg.message,
                 WM_MOUSEMOVE
+                    | WM_MOUSELEAVE
                     | WM_LBUTTONDOWN
                     | WM_LBUTTONUP
                     | WM_MOUSEWHEEL
@@ -387,8 +607,11 @@ pub fn run() -> Result<()> {
                         }
                         IPC_ROTATE_STARTED => ui.rotating = true,
                         DPI => {
-                            icons = shell::window_icons(hwnd);
-                            ui.icon = icons.large;
+                            log(&format!(
+                                "图库切换至 {} DPI，重新加载窗口图标与缩略图",
+                                GetDpiForWindow(hwnd)
+                            ));
+                            _icons = shell::window_icons(hwnd);
                             ui.thumbs.clear();
                         }
                         WM_TIMER => {

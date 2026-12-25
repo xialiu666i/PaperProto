@@ -47,14 +47,24 @@ pub fn decode(path: &Path, width: i32, height: i32, fill: bool) -> Result<Bitmap
         image = image.thumbnail_exact(target, target_h);
     }
     let mut pixels = image.into_rgba8().into_raw();
-    for p in pixels.chunks_exact_mut(4) {
-        p.swap(0, 2);
-    }
+    // 缩略图可包含透明 PNG，交给图形库之前预乘透明度。原图已转 JPEG，取色仍用原始分量。
+    to_bgra(&mut pixels, fill);
     Ok(Bitmap {
         width: target as i32,
         height: target_h as i32,
         pixels,
     })
+}
+pub fn to_bgra(pixels: &mut [u8], premultiply: bool) {
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+        if premultiply && pixel[3] != 255 {
+            let alpha = u16::from(pixel[3]);
+            for value in &mut pixel[..3] {
+                *value = (u16::from(*value) * alpha / 255) as u8;
+            }
+        }
+    }
 }
 pub fn color(path: &Path) -> Result<[u8; 3]> {
     Ok(accent::accent(&decode(path, 64, 128, false)?.pixels))

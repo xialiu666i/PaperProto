@@ -40,7 +40,7 @@
 | 发现（摄影与 Wallhaven · 超宽屏） | 详情页（保存到本地 / 设为桌面壁纸） |
 |---|---|
 | ![](windows/Screenshots/01-feed.jpg) | ![](windows/Screenshots/02-detail.jpg) |
-| **设置（超宽屏自动轮换）** | **缓存与软件更新** |
+| **外观与定时轮换** | **缓存与软件更新** |
 | ![](windows/Screenshots/03-settings.jpg) | ![](windows/Screenshots/04-appearance-cache.jpg) |
 
 ## iOS 版功能

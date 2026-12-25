@@ -1,12 +1,14 @@
-use crate::{pictures::Bitmap, system::wide, ui::Action};
-use std::{collections::HashMap, mem::size_of, ptr::null_mut};
-use windows_sys::{
-    core::w,
-    Win32::{
-        Foundation::*,
-        Graphics::Gdi::*,
-        UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::*},
-    },
+mod labels;
+
+use crate::{pictures::Bitmap, ui::Action};
+use tiny_skia::{
+    Color, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient, Paint, Path,
+    PathBuilder, Pattern, Pixmap, PixmapPaint, PixmapRef, Point, SpreadMode, Stroke, Transform,
+};
+use windows_sys::Win32::{
+    Foundation::*,
+    Graphics::Gdi::*,
+    UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::GetClientRect},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -21,6 +23,7 @@ impl Rect {
 }
 #[derive(Clone, Copy)]
 pub struct Palette {
+    pub dark: bool,
     pub bg: u32,
     pub sidebar: u32,
     pub panel: u32,
@@ -29,75 +32,90 @@ pub struct Palette {
     pub muted: u32,
     pub line: u32,
     pub accent: u32,
+    pub tint: u32,
+    pub active: u32,
     pub ink: u32,
 }
+
+pub fn mix(base: u32, tint: u32, percent: u32) -> u32 {
+    let channel = |shift: u32| {
+        let a = (base >> shift) & 255;
+        let b = (tint >> shift) & 255;
+        ((a * (100 - percent) + b * percent) / 100) << shift
+    };
+    channel(16) | channel(8) | channel(0)
+}
+
 impl Palette {
     pub fn new(dark: bool, rgb: [u8; 3]) -> Self {
         let [r, g, b] = rgb;
         let accent = u32::from_be_bytes([0, r, g, b]);
-        let ink = if u32::from(r) * 3 + u32::from(g) * 6 + u32::from(b) > 1430 {
-            0x101216
+        let (bg, panel, hover, fg, muted, line) = if dark {
+            (0x141518, 0x1e2024, 0x2d3036, 0xf4f5f7, 0xaaadb6, 0x323439)
+        } else {
+            (0xf7f8fa, 0xffffff, 0xebedf0, 0x191b21, 0x626975, 0xe1e4ea)
+        };
+        // 原始色用于色样和系统同步，交互色单独提亮或压暗，避免贴近底色。
+        let brightness = u32::from(r) * 3 + u32::from(g) * 6 + u32::from(b);
+        let active = if dark && brightness < 1700 {
+            mix(accent, 0xffffff, 16 + (1700 - brightness) / 35)
+        } else if !dark && brightness > 2100 {
+            mix(accent, 0x333333, 10)
+        } else {
+            accent
+        };
+        let ink = if brightness >= 1430 || dark {
+            0x101115
         } else {
             0xffffff
         };
-        if dark {
-            Self {
-                bg: 0x101114,
-                sidebar: 0x17191d,
-                panel: 0x1f2126,
-                hover: 0x2f3339,
-                fg: 0xf5f6f9,
-                muted: 0xb0b4be,
-                line: 0x33353c,
-                accent,
-                ink,
-            }
-        } else {
-            Self {
-                bg: 0xf4f5f6,
-                sidebar: 0xffffff,
-                panel: 0xffffff,
-                hover: 0xe7e9ed,
-                fg: 0x17191b,
-                muted: 0x626970,
-                line: 0xdfe1e5,
-                accent,
-                ink,
-            }
+        Self {
+            dark,
+            bg,
+            panel,
+            hover,
+            fg,
+            muted,
+            line,
+            accent,
+            active,
+            ink,
+            sidebar: mix(if dark { 0x191a1e } else { 0xeff1f4 }, accent, 3),
+            tint: mix(panel, active, if dark { 15 } else { 19 }),
         }
     }
 }
+
 pub type Hits = Vec<(Rect, Action)>;
-fn color(rgb: u32) -> u32 {
-    rgb.swap_bytes() >> 8
-}
 pub fn scale(hwnd: HWND) -> f64 {
     unsafe { GetDpiForWindow(hwnd).max(96) as f64 / 96.0 }
 }
 
-// 只保留当前窗口的一块双缓冲画布，尺寸改变时释放旧 GDI 对象。
+fn info(width: i32, height: i32) -> BITMAPINFO {
+    BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+// 所有画笔和图像统一使用 Windows DIB 的 BGRA 字节顺序，提交帧时无需全屏换色。
+fn color(rgb: u32, alpha: u8) -> Color {
+    let [b, g, r, _] = rgb.to_le_bytes();
+    Color::from_rgba8(b, g, r, alpha)
+}
+
 #[derive(Default)]
 pub struct Surface {
-    dc: HDC,
-    bitmap: HBITMAP,
-    original: HGDIOBJ,
-    width: i32,
-    height: i32,
-    fonts: HashMap<(i32, bool), HFONT>,
-}
-impl Drop for Surface {
-    fn drop(&mut self) {
-        unsafe {
-            if !self.dc.is_null() {
-                SelectObject(self.dc, self.original);
-                DeleteObject(self.bitmap);
-                DeleteDC(self.dc);
-            }
-            for f in self.fonts.values() {
-                DeleteObject(*f);
-            }
-        }
-    }
+    frame: Option<Pixmap>,
+    labels: labels::Labels,
+    logo: Option<Pixmap>,
 }
 impl Surface {
     pub fn paint(
@@ -115,38 +133,53 @@ impl Surface {
             GetClientRect(hwnd, &mut rect);
             let (width, height) = (rect.right, rect.bottom);
             if width > 0 && height > 0 {
-                if (width, height) != (self.width, self.height) {
-                    *self = Self::default();
-                    self.width = width;
-                    self.height = height;
-                    self.dc = CreateCompatibleDC(dc);
-                    self.bitmap = CreateCompatibleBitmap(dc, width, height);
-                    self.original = SelectObject(self.dc, self.bitmap);
-                    SetBkMode(self.dc, TRANSPARENT as i32);
-                    SelectObject(self.dc, GetStockObject(NULL_PEN));
-                    SetStretchBltMode(self.dc, HALFTONE);
+                if self
+                    .frame
+                    .as_ref()
+                    .is_none_or(|p| (p.width(), p.height()) != (width as u32, height as u32))
+                {
+                    self.frame = Pixmap::new(width as u32, height as u32);
                 }
-                let dpi = scale(hwnd);
-                hits.clear();
-                let mut c = Canvas {
-                    surface: self,
-                    dpi,
-                    w: (width as f64 / dpi).ceil() as i32,
-                    h: (height as f64 / dpi).ceil() as i32,
-                    p: palette,
-                    mouse,
-                    hits,
-                };
-                c.boxed(Rect(0, 0, c.w, c.h), palette.bg, 0);
-                paint(&mut c);
-                BitBlt(dc, 0, 0, width, height, self.dc, 0, 0, SRCCOPY);
+                if let Some(frame) = &mut self.frame {
+                    let dpi = scale(hwnd);
+                    hits.clear();
+                    frame.fill(color(palette.bg, 255));
+                    let mut c = Canvas {
+                        frame,
+                        labels: &mut self.labels,
+                        logo: &mut self.logo,
+                        dpi,
+                        w: (width as f64 / dpi).ceil() as i32,
+                        h: (height as f64 / dpi).ceil() as i32,
+                        p: palette,
+                        mouse,
+                        hits,
+                    };
+                    paint(&mut c);
+                    SetDIBitsToDevice(
+                        dc,
+                        0,
+                        0,
+                        width as u32,
+                        height as u32,
+                        0,
+                        0,
+                        0,
+                        height as u32,
+                        frame.data().as_ptr().cast(),
+                        &info(width, height),
+                        DIB_RGB_COLORS,
+                    );
+                }
             }
             EndPaint(hwnd, &ps);
         }
     }
 }
 pub struct Canvas<'a> {
-    surface: &'a mut Surface,
+    frame: &'a mut Pixmap,
+    labels: &'a mut labels::Labels,
+    logo: &'a mut Option<Pixmap>,
     pub dpi: f64,
     pub w: i32,
     pub h: i32,
@@ -154,300 +187,257 @@ pub struct Canvas<'a> {
     pub mouse: (i32, i32),
     pub hits: &'a mut Hits,
 }
+
 impl Canvas<'_> {
     pub fn px(&self, n: i32) -> i32 {
         (n as f64 * self.dpi).round() as i32
     }
-    fn rect(&self, Rect(x, y, w, h): Rect) -> RECT {
-        RECT {
-            left: self.px(x),
-            top: self.px(y),
-            right: self.px(x + w),
-            bottom: self.px(y + h),
+    fn path(&self, Rect(x, y, w, h): Rect, radius: i32) -> Path {
+        let (left, top, right, bottom) = (
+            self.px(x) as f32,
+            self.px(y) as f32,
+            self.px(x + w) as f32,
+            self.px(y + h) as f32,
+        );
+        let r = (radius as f32 * self.dpi as f32)
+            .min((right - left) * 0.5)
+            .min((bottom - top) * 0.5);
+        if r == 0.0 {
+            return PathBuilder::from_rect(
+                tiny_skia::Rect::from_ltrb(left, top, right, bottom).unwrap(),
+            );
         }
+        // 四段三次曲线逼近四分之一圆。图片和底色共用路径，边缘仅做一次覆盖率混合。
+        let d = r * 0.447715;
+        let mut path = PathBuilder::new();
+        path.move_to(left + r, top);
+        path.line_to(right - r, top);
+        path.cubic_to(right - d, top, right, top + d, right, top + r);
+        path.line_to(right, bottom - r);
+        path.cubic_to(right, bottom - d, right - d, bottom, right - r, bottom);
+        path.line_to(left + r, bottom);
+        path.cubic_to(left + d, bottom, left, bottom - d, left, bottom - r);
+        path.line_to(left, top + r);
+        path.cubic_to(left, top + d, left + d, top, left + r, top);
+        path.close();
+        path.finish().unwrap()
     }
-    pub fn clip(&self, r: Rect) -> i32 {
-        unsafe {
-            let dc = self.surface.dc;
-            let old = SaveDC(dc);
-            let d = self.rect(r);
-            IntersectClipRect(dc, d.left, d.top, d.right, d.bottom);
-            old
-        }
-    }
-    pub fn restore(&self, state: i32) {
-        unsafe {
-            RestoreDC(self.surface.dc, state);
-        }
-    }
-    pub fn boxed(&self, r: Rect, rgb: u32, radius: i32) {
-        if r.2 <= 0 || r.3 <= 0 {
+    fn fill(&mut self, r: Rect, radius: i32, paint: &Paint) {
+        if r.2 <= 0 || r.3 <= 0 || r.1 >= self.h || r.1 + r.3 <= 0 {
             return;
         }
-        let d = self.rect(r);
-        unsafe {
-            let dc = self.surface.dc;
-            let brush = GetStockObject(DC_BRUSH);
-            SelectObject(dc, brush);
-            SetDCBrushColor(dc, color(rgb));
-            if radius == 0 {
-                FillRect(dc, &d, brush);
-            } else {
-                let diameter = self.px(radius * 2);
-                RoundRect(dc, d.left, d.top, d.right, d.bottom, diameter, diameter);
-            }
-        }
+        self.frame.fill_path(
+            &self.path(r, radius),
+            paint,
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
+    }
+    pub fn overlay(&mut self, r: Rect, rgb: u32, radius: i32, alpha: u8) {
+        let mut paint = Paint::default();
+        paint.set_color(color(rgb, alpha));
+        self.fill(r, radius, &paint);
+    }
+    pub fn boxed(&mut self, r: Rect, rgb: u32, radius: i32) {
+        self.overlay(r, rgb, radius, 255);
+    }
+    pub fn gradient(&mut self, r: Rect, radius: i32, start: u32, end: u32) {
+        let shader = LinearGradient::new(
+            Point::from_xy(0.0, self.px(r.1) as f32),
+            Point::from_xy(0.0, self.px(r.1 + r.3) as f32),
+            vec![
+                GradientStop::new(0.0, color(start, 255)),
+                GradientStop::new(1.0, color(end, 255)),
+            ],
+            SpreadMode::Pad,
+            Transform::identity(),
+        )
+        .unwrap();
+        self.fill(
+            r,
+            radius,
+            &Paint {
+                shader,
+                ..Default::default()
+            },
+        );
     }
     pub fn text(&mut self, r: Rect, text: &str, size: i32, bold: bool, rgb: u32, center: bool) {
-        if r.2 <= 0 || text.is_empty() {
+        if r.2 <= 0 || text.is_empty() || r.1 >= self.h || r.1 + r.3 <= 0 {
             return;
         }
-        let mut rect = self.rect(r);
-        let font_size = self.px(size);
-        unsafe {
-            let dc = self.surface.dc;
-            let font = self
-                .surface
-                .fonts
-                .entry((font_size, bold))
-                .or_insert_with(|| {
-                    CreateFontW(
-                        -font_size,
-                        0,
-                        0,
-                        0,
-                        if bold { 600 } else { 400 },
-                        0,
-                        0,
-                        0,
-                        DEFAULT_CHARSET as u32,
-                        0,
-                        0,
-                        CLEARTYPE_QUALITY as u32,
-                        0,
-                        w!("Microsoft YaHei UI"),
-                    )
-                });
-            let old = SelectObject(dc, *font);
-            SetTextColor(dc, color(rgb));
-            DrawTextW(
-                dc,
-                wide(text).as_ptr(),
-                -1,
-                &mut rect,
-                DT_SINGLELINE
-                    | DT_VCENTER
-                    | DT_NOPREFIX
-                    | DT_END_ELLIPSIS
-                    | if center { DT_CENTER } else { DT_LEFT },
+        let (x, y, w, h) = (self.px(r.0), self.px(r.1), self.px(r.2), self.px(r.3));
+        if let Some(map) = self.labels.get(text, self.px(size), bold, w, rgb) {
+            let left = if center {
+                x + (w - map.width() as i32) / 2
+            } else {
+                x
+            };
+            self.frame.draw_pixmap(
+                left,
+                y + (h - map.height() as i32) / 2,
+                map.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
             );
-            SelectObject(dc, old);
         }
     }
-    pub fn button(&mut self, r: Rect, label: &str, active: bool, action: Action) {
+    pub fn button(&mut self, r: Rect, label: &str, primary: bool, action: Action) {
+        let p = self.p;
         let hover = r.has(self.mouse);
-        self.boxed(
-            r,
-            if active {
-                self.p.accent
-            } else if hover {
-                self.p.hover
-            } else {
-                self.p.panel
-            },
-            r.3 / 2,
-        );
-        if !label.is_empty() {
-            self.text(
-                r,
-                label,
-                13,
-                true,
-                if active { self.p.ink } else { self.p.fg },
-                true,
-            );
-        }
+        let (bg, fg) = if primary {
+            (
+                if hover {
+                    mix(p.active, p.ink, 8)
+                } else {
+                    p.active
+                },
+                p.ink,
+            )
+        } else {
+            (
+                if hover {
+                    mix(p.hover, p.fg, 7)
+                } else {
+                    p.hover
+                },
+                p.fg,
+            )
+        };
+        self.boxed(r, bg, 8);
+        self.text(r, label, 14, primary, fg, true);
         self.hits.push((r, action));
     }
-    pub fn icon(&self, r: Rect, icon: HICON) {
-        unsafe {
-            DrawIconEx(
-                self.surface.dc,
+    pub fn logo(&mut self, r: Rect) {
+        let size = self.px(r.2) as u32;
+        if self.logo.as_ref().is_none_or(|p| p.width() != size) {
+            let Ok(icon) = image::load_from_memory(include_bytes!("../assets/appicon.png")) else {
+                return;
+            };
+            let mut buf = icon
+                .resize_exact(size, size, image::imageops::FilterType::Lanczos3)
+                .into_rgba8()
+                .into_raw();
+            crate::pictures::to_bgra(&mut buf, true);
+            *self.logo = Pixmap::from_vec(buf, tiny_skia::IntSize::from_wh(size, size).unwrap());
+        }
+        if let Some(logo) = self.logo.as_ref() {
+            self.frame.draw_pixmap(
                 self.px(r.0),
                 self.px(r.1),
-                icon,
-                self.px(r.2),
-                self.px(r.3),
-                0,
-                null_mut(),
-                DI_NORMAL,
+                logo.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
             );
         }
     }
-    pub fn image(&self, r: Rect, b: &Bitmap, fill: bool, radius: i32) {
-        let d = self.rect(r);
-        let (dw, dh) = (d.right - d.left, d.bottom - d.top);
-        let x_scale = dw as f64 / b.width as f64;
-        let y_scale = dh as f64 / b.height as f64;
-        let factor = if fill {
-            x_scale.max(y_scale)
-        } else {
-            x_scale.min(y_scale)
+    pub fn image(&mut self, r: Rect, b: &Bitmap, fill: bool, radius: i32) {
+        let Some(pixmap) = PixmapRef::from_bytes(&b.pixels, b.width as u32, b.height as u32) else {
+            return;
         };
-        let w = (b.width as f64 * factor).round() as i32;
-        let h = (b.height as f64 * factor).round() as i32;
-        unsafe {
-            let dc = self.surface.dc;
-            let old = SaveDC(dc);
-            if radius > 0 {
-                let diameter = self.px(radius * 2);
-                let region = CreateRoundRectRgn(
-                    d.left,
-                    d.top,
-                    d.right + 1,
-                    d.bottom + 1,
-                    diameter,
-                    diameter,
-                );
-                ExtSelectClipRgn(dc, region, RGN_AND);
-                DeleteObject(region);
-            }
-            let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: b.width,
-                    biHeight: -b.height,
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    ..Default::default()
-                },
+        let sx = r.2 as f32 / b.width as f32;
+        let sy = r.3 as f32 / b.height as f32;
+        let factor = if fill { sx.max(sy) } else { sx.min(sy) };
+        let width = (b.width as f32 * factor).round() as i32;
+        let height = (b.height as f32 * factor).round() as i32;
+        let dest = Rect(
+            r.0 + (r.2 - width) / 2,
+            r.1 + (r.3 - height) / 2,
+            width,
+            height,
+        );
+        let transform = Transform::from_row(
+            self.px(width) as f32 / b.width as f32,
+            0.0,
+            0.0,
+            self.px(height) as f32 / b.height as f32,
+            self.px(dest.0) as f32,
+            self.px(dest.1) as f32,
+        );
+        let shader = Pattern::new(
+            pixmap,
+            SpreadMode::Pad,
+            FilterQuality::Bilinear,
+            1.0,
+            transform,
+        );
+        self.fill(
+            if fill { r } else { dest },
+            radius,
+            &Paint {
+                shader,
+                ..Default::default()
+            },
+        );
+    }
+    pub fn shape(&mut self, path: &Path, x: i32, y: i32, rgb: u32, stroke: f32) {
+        let scale = self.dpi as f32;
+        let transform = Transform::from_scale(scale, scale)
+            .post_translate(self.px(x) as f32, self.px(y) as f32);
+        let mut paint = Paint::default();
+        paint.set_color(color(rgb, 255));
+        if stroke == 0.0 {
+            self.frame
+                .fill_path(path, &paint, FillRule::Winding, transform, None);
+        } else {
+            let style = Stroke {
+                width: stroke,
+                line_cap: LineCap::Round,
+                line_join: LineJoin::Round,
                 ..Default::default()
             };
-            StretchDIBits(
-                dc,
-                d.left + (dw - w) / 2,
-                d.top + (dh - h) / 2,
-                w,
-                h,
-                0,
-                0,
-                b.width,
-                b.height,
-                b.pixels.as_ptr().cast(),
-                &info,
-                DIB_RGB_COLORS,
-                SRCCOPY,
-            );
-            RestoreDC(dc, old);
+            self.frame
+                .stroke_path(path, &paint, &style, transform, None);
         }
     }
-}
-
-// 图标用固定几何路径，避免不同系统的中文字体缺少收藏、设置等符号。
-impl Canvas<'_> {
-    pub fn line(&self, x: i32, y: i32, points: &[(i32, i32)], rgb: u32) {
-        unsafe {
-            let dc = self.surface.dc;
-            let pen = CreatePen(PS_SOLID, self.px(2), color(rgb));
-            let old = SelectObject(dc, pen);
-            for (i, (a, b)) in points.iter().enumerate() {
-                if i == 0 {
-                    MoveToEx(dc, self.px(x + a), self.px(y + b), null_mut());
-                } else {
-                    LineTo(dc, self.px(x + a), self.px(y + b));
-                }
-            }
-            SelectObject(dc, old);
-            DeleteObject(pen);
+    pub fn line(&mut self, x: i32, y: i32, points: &[(i32, i32)], rgb: u32) {
+        let mut path = PathBuilder::new();
+        path.move_to(points[0].0 as f32, points[0].1 as f32);
+        for &(a, b) in &points[1..] {
+            path.line_to(a as f32, b as f32);
         }
+        self.shape(&path.finish().unwrap(), x, y, rgb, 1.7);
     }
-    pub fn heart(&self, x: i32, y: i32, filled: bool, rgb: u32) {
-        let points = [
-            (9, 16),
-            (6, 13),
-            (0, 9),
-            (1, 5),
-            (2, 0),
-            (7, 0),
-            (9, 4),
-            (11, 0),
-            (16, 0),
-            (17, 5),
-            (18, 9),
-            (12, 13),
-            (9, 16),
-        ]
-        .map(|(a, b)| POINT {
-            x: self.px(x + a),
-            y: self.px(y + b),
-        });
-        unsafe {
-            let dc = self.surface.dc;
-            let pen = CreatePen(PS_SOLID, self.px(2), color(rgb));
-            let old = SelectObject(dc, pen);
-            SetDCBrushColor(dc, color(rgb));
-            BeginPath(dc);
-            PolyBezier(dc, points.as_ptr(), points.len() as u32);
-            EndPath(dc);
-            if filled {
-                StrokeAndFillPath(dc);
-            } else {
-                StrokePath(dc);
-            }
-            SelectObject(dc, old);
-            DeleteObject(pen);
-        }
+    pub fn heart(&mut self, x: i32, y: i32, filled: bool, rgb: u32) {
+        let mut path = PathBuilder::new();
+        path.move_to(9.0, 16.5);
+        path.cubic_to(6.0, 14.0, 0.5, 10.0, 0.5, 6.0);
+        path.cubic_to(0.5, 1.0, 6.0, -0.5, 9.0, 3.8);
+        path.cubic_to(12.0, -0.5, 17.5, 1.0, 17.5, 6.0);
+        path.cubic_to(17.5, 10.0, 12.0, 14.0, 9.0, 16.5);
+        path.close();
+        self.shape(
+            &path.finish().unwrap(),
+            x,
+            y,
+            rgb,
+            if filled { 0.0 } else { 1.7 },
+        );
     }
-    pub fn nav(&self, x: i32, y: i32, index: usize, rgb: u32) {
+    pub fn nav(&mut self, x: i32, y: i32, index: usize, rgb: u32, bg: u32) {
         match index {
             0 => {
                 for i in 0..4 {
-                    let cell = Rect(x + i % 2 * 10, y + i / 2 * 10, 8, 8);
-                    self.boxed(cell, rgb, 2);
+                    let r = Rect(x + i % 2 * 11, y + i / 2 * 11, 8, 8);
+                    self.boxed(r, rgb, 2);
+                    self.boxed(r.inset(2), bg, 1);
                 }
             }
             1 => self.heart(x, y, false, rgb),
             2 => {
                 self.line(x, y, &[(9, 1), (9, 12)], rgb);
                 self.line(x, y, &[(4, 7), (9, 12), (14, 7)], rgb);
-                self.line(x, y, &[(1, 12), (1, 17), (17, 17), (17, 12)], rgb);
+                self.line(x, y, &[(1, 13), (1, 17), (17, 17), (17, 13)], rgb);
             }
             _ => {
                 for (dy, dx) in [(5, 6), (14, 12)] {
                     self.line(x, y + dy, &[(0, 0), (18, 0)], rgb);
-                    self.boxed(Rect(x + dx - 3, y + dy - 3, 7, 7), rgb, 4);
+                    self.boxed(Rect(x + dx - 3, y + dy - 3, 6, 6), rgb, 3);
                 }
             }
-        }
-    }
-    pub fn shade(&self, r: Rect, opacity: u8) {
-        unsafe {
-            let dc = self.surface.dc;
-            let black = CreateCompatibleDC(dc);
-            let pixel = CreateCompatibleBitmap(dc, 1, 1);
-            let old = SelectObject(black, pixel);
-            PatBlt(black, 0, 0, 1, 1, BLACKNESS);
-            GdiAlphaBlend(
-                dc,
-                self.px(r.0),
-                self.px(r.1),
-                self.px(r.2),
-                self.px(r.3),
-                black,
-                0,
-                0,
-                1,
-                1,
-                BLENDFUNCTION {
-                    BlendOp: AC_SRC_OVER as u8,
-                    BlendFlags: 0,
-                    SourceConstantAlpha: opacity,
-                    AlphaFormat: 0,
-                },
-            );
-            SelectObject(black, old);
-            DeleteObject(pixel);
-            DeleteDC(black);
         }
     }
 }
