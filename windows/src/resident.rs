@@ -456,6 +456,13 @@ pub fn apply_selected(photo: &data::Photo) -> Result<()> {
 pub fn start() -> Result<()> {
     let args: Vec<String> = env::args().collect();
     let mode = args.get(1).map(String::as_str).unwrap_or("");
+    if mode == "--next" {
+        if tray_pid() != 0 {
+            tray_command(CHANGE);
+            return Ok(());
+        }
+        return system::rotate(false);
+    }
     if mode == "--sync" {
         let Some(_sync) = instance(w!("Local\\Lanyu.Sync"))? else {
             return Ok(());

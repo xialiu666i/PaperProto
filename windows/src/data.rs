@@ -132,6 +132,7 @@ pub struct Settings {
     pub dim: u8,
     pub blur: bool,
     pub watch: Option<PathBuf>,
+    pub monitors: std::collections::BTreeMap<String, String>,
     pub start_cursor: Option<String>,
     pub window_bounds: Option<Bounds>,
     pub last_change_at: Option<String>,
@@ -162,6 +163,7 @@ impl Default for Settings {
             dim: 0,
             blur: false,
             watch: None,
+            monitors: Default::default(),
             start_cursor: None,
             window_bounds: None,
             last_change_at: None,
@@ -180,6 +182,7 @@ impl Settings {
             filter.source = source.clone();
             filter.topic.clear();
             filter.keyword.clear();
+            filter.color.clear();
         }
         filter
     }

@@ -361,6 +361,7 @@ impl Ui {
             "发送到设备…".into(),
             "查找相似壁纸".into(),
             "备份这张原图".into(),
+            "设为指定显示器壁纸…".into(),
         ];
         labels.extend(groups.iter().map(|g| {
             format!(
@@ -400,8 +401,9 @@ impl Ui {
                 vault::edit(|v| v.mark(format!("f:{}", item.id), true, Some(&item), ""))?;
                 Ok("已保存本地副本，开启原图同步可上传".into())
             }),
+            Some(5) => self.monitor_menu(Some(photo))?,
             Some(i) => self.edit_library(|v| {
-                let key = format!("m:{}:{}", groups[i - 5], photo.id);
+                let key = format!("m:{}:{}", groups[i - 6], photo.id);
                 let favorite = format!("f:{}", photo.id);
                 let selected = v.active(&key) && v.active(&favorite);
                 if !selected {
@@ -599,10 +601,18 @@ impl Ui {
             option(s.dim == 40, "调暗 40%"),
             option(s.watch.is_some(), "轮换时扫描本地文件夹…"),
             "停止扫描文件夹".into(),
+            option(system::context_enabled(), "桌面右键菜单 · 下一张"),
+            "为每台显示器分配轮换收藏夹…".into(),
         ];
         let Some(i) = menu(self.hwnd, &choices, None) else {
             return Ok(());
         };
+        if i == 7 {
+            return system::context(!system::context_enabled());
+        }
+        if i == 8 {
+            return self.monitor_menu(None);
+        }
         if i == 5 {
             if let Some(dir) = folder(self.hwnd) {
                 self.save(|s| s.watch = Some(dir))?;
@@ -810,6 +820,44 @@ impl Ui {
             })?;
         }
         self.selection = None;
+        Ok(())
+    }
+}
+
+impl Ui {
+    fn monitor_menu(&mut self, photo: Option<Photo>) -> Result<()> {
+        let displays = system::displays()?;
+        let names: Vec<_> = displays
+            .iter()
+            .enumerate()
+            .map(|(index, (id, w, h))| {
+                let group = self.settings.monitors.get(id).map_or("", String::as_str);
+                format!("显示器 {} · {w} × {h}  {group}", index + 1)
+            })
+            .collect();
+        let Some(index) = menu(self.hwnd, &names, None) else {
+            return Ok(());
+        };
+        let id = displays[index].0.clone();
+        if let Some(item) = photo {
+            self.task(move || {
+                system::monitor_photo(&item, &id)?;
+                Ok("已设置选中的显示器".into())
+            });
+        } else {
+            let mut choices = vec!["移除轮换规则".into()];
+            choices.extend(vault::load()?.groups());
+            if let Some(selected) = menu(self.hwnd, &choices, None) {
+                self.save(|s| {
+                    if selected == 0 {
+                        s.monitors.remove(&id);
+                    } else {
+                        s.monitors.insert(id, choices[selected].clone());
+                        s.auto_change.multi_monitor_single = false;
+                    }
+                })?;
+            }
+        }
         Ok(())
     }
 }

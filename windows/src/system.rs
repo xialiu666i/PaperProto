@@ -235,29 +235,115 @@ pub fn sync(color: Option<[u8; 3]>) -> Result<()> {
     Ok(())
 }
 
-// IDesktopWallpaper 只使用 SetWallpaper。传空显示器标识可同时设置所有屏幕。
-unsafe fn set_all(path: *const u16) -> bool {
+// IDesktopWallpaper 的前八个方法按 Windows SDK 的 vtable 顺序声明。
+#[repr(C)]
+struct DesktopMethods {
+    query: *const c_void,
+    add_ref: *const c_void,
+    release: unsafe extern "system" fn(*mut c_void) -> u32,
+    set: unsafe extern "system" fn(*mut c_void, *const u16, *const u16) -> i32,
+    get: *const c_void,
+    monitor: unsafe extern "system" fn(*mut c_void, u32, *mut *mut u16) -> i32,
+    count: unsafe extern "system" fn(*mut c_void, *mut u32) -> i32,
+    rect: unsafe extern "system" fn(
+        *mut c_void,
+        *const u16,
+        *mut windows_sys::Win32::Foundation::RECT,
+    ) -> i32,
+}
+fn desktop_api<T>(call: impl FnOnce(&DesktopMethods, *mut c_void) -> Result<T>) -> Result<T> {
     let cls = windows_sys::Win32::UI::Shell::DesktopWallpaper;
     let iid = GUID::from_u128(0xb92b56a9_8b55_4e14_9a89_0199bbb6f93b);
-    let hr = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
-    let mut object = null_mut();
-    let mut success = false;
-    if CoCreateInstance(&cls, null_mut(), CLSCTX_ALL, &iid, &mut object) >= 0 {
-        #[repr(C)]
-        struct Vtable {
-            query: *const c_void,
-            add_ref: *const c_void,
-            release: unsafe extern "system" fn(*mut c_void) -> u32,
-            set: unsafe extern "system" fn(*mut c_void, *const u16, *const u16) -> i32,
+    unsafe {
+        let hr = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
+        let mut object = null_mut();
+        let status = CoCreateInstance(&cls, null_mut(), CLSCTX_ALL, &iid, &mut object);
+        let result = if status >= 0 && !object.is_null() {
+            let methods = &**(object as *const *const DesktopMethods);
+            let result = call(methods, object);
+            (methods.release)(object);
+            result
+        } else {
+            Err(anyhow::anyhow!("系统未提供独立显示器设置"))
+        };
+        if hr >= 0 {
+            CoUninitialize();
         }
-        let table = *(object as *const *const Vtable);
-        success = ((*table).set)(object, null(), path) >= 0;
-        ((*table).release)(object);
+        result
     }
-    if hr >= 0 {
-        CoUninitialize();
+}
+pub fn displays() -> Result<Vec<(String, u32, u32)>> {
+    desktop_api(|api, object| unsafe {
+        let mut count = 0;
+        ensure!((api.count)(object, &mut count) >= 0, "读取显示器失败");
+        let mut list = vec![];
+        for i in 0..count {
+            let mut id = null_mut();
+            if (api.monitor)(object, i, &mut id) < 0 || id.is_null() {
+                continue;
+            }
+            let mut rect = windows_sys::Win32::Foundation::RECT::default();
+            // S_FALSE 指已断开的显示器，不能沿用上次连接时的序号。
+            if (api.rect)(object, id, &mut rect) == 0
+                && rect.right > rect.left
+                && rect.bottom > rect.top
+            {
+                let mut len = 0;
+                while *id.add(len) != 0 {
+                    len += 1;
+                }
+                let name = String::from_utf16_lossy(std::slice::from_raw_parts(id, len));
+                list.push((
+                    name,
+                    (rect.right - rect.left) as u32,
+                    (rect.bottom - rect.top) as u32,
+                ));
+            }
+            CoTaskMemFree(id.cast());
+        }
+        ensure!(!list.is_empty(), "找不到已连接的显示器");
+        Ok(list)
+    })
+}
+fn set_monitor(id: Option<&str>, path: &Path) -> Result<()> {
+    let target = id.map(wide);
+    desktop_api(|api, object| {
+        ensure!(
+            unsafe {
+                (api.set)(
+                    object,
+                    target.as_ref().map_or(null(), |v| v.as_ptr()),
+                    wide(path).as_ptr(),
+                )
+            } >= 0,
+            "独立设置显示器失败"
+        );
+        Ok(())
+    })
+}
+pub fn monitor_photo(photo: &Photo, monitor: &str) -> Result<()> {
+    let path = pictures::original(photo)?;
+    let _guard = lock("cache.lock")?;
+    set_monitor(Some(monitor), &path)?;
+    log("已单独设置选定显示器");
+    Ok(())
+}
+
+const MENU: &str = r"Software\Classes\DesktopBackground\Shell\LanyuNext";
+pub fn context_enabled() -> bool {
+    user().open_subkey(MENU).is_ok()
+}
+pub fn context(enabled: bool) -> Result<()> {
+    if enabled {
+        let (item, _) = user().create_subkey(MENU)?;
+        item.set_value("", &"岚屿 · 下一张壁纸")?;
+        let (cmd, _) = item.create_subkey("command")?;
+        cmd.set_value("", &format!("\"{}\" --next", env::current_exe()?.display()))?;
+    } else if context_enabled() {
+        user().delete_subkey_all(MENU)?;
     }
-    success
+    log("已更新桌面右键菜单");
+    Ok(())
 }
 fn apply(path: &Path, multi: bool) -> Result<()> {
     ensure!(path.is_file(), "壁纸文件已移走");
@@ -267,7 +353,7 @@ fn apply(path: &Path, multi: bool) -> Result<()> {
     let wide = wide(path);
     for _ in 0..2 {
         let ok = unsafe {
-            (multi && set_all(wide.as_ptr()))
+            (multi && set_monitor(None, path).is_ok())
                 || SystemParametersInfoW(
                     SPI_SETDESKWALLPAPER,
                     0,
@@ -299,7 +385,11 @@ pub fn set_photo(photo: &Photo, expected: Option<(&Settings, bool)>) -> Result<(
     let s = settings()?;
     if let Some((old, automatic)) = expected {
         // 下载期间用户可能暂停或手动换图，丢弃过期结果，避免延迟覆盖。
-        ensure!(crate::resident::tray_pid() != 0, "托盘已退出，放弃本次轮换");
+        ensure!(
+            crate::resident::tray_pid() != 0
+                || (!automatic && env::args().nth(1).as_deref() == Some("--next")),
+            "托盘已退出，放弃本次轮换"
+        );
         ensure!(
             old.rotation_filter() == s.rotation_filter()
                 && old.random_source == s.random_source
@@ -390,6 +480,54 @@ pub fn rotate(automatic: bool) -> Result<()> {
             }
         })?;
     }
+    if !s.auto_change.multi_monitor_single && !s.monitors.is_empty() {
+        let library = crate::vault::load()?;
+        let filter = s.rotation_filter();
+        let mut used = Vec::new();
+        for (id, w, h) in displays()? {
+            let Some(group) = s.monitors.get(&id) else {
+                continue;
+            };
+            let mut candidates = library.photos(&format!("m:{group}:"), true);
+            candidates.retain(|p| {
+                library.active(&format!("f:{}", p.id))
+                    && !library.blocked(p)
+                    && p.fits(&filter, w, h)
+                    && (!filter.high_resolution || p.longest() >= 3840)
+            });
+            fastrand::shuffle(&mut candidates);
+            candidates.sort_by_key(|p| {
+                (
+                    s.history.contains(&p.id),
+                    used.contains(&p.id),
+                    std::cmp::Reverse((p.retention(w, h) * 100.) as u32),
+                )
+            });
+            if let Some(p) = candidates.first() {
+                let current = settings()?;
+                ensure!(
+                    current.monitors == s.monitors
+                        && current.last_change_at == s.last_change_at
+                        && (!automatic
+                            || current.auto_change.enabled && !current.auto_change_paused),
+                    "轮换条件已变更"
+                );
+                if let Err(e) = monitor_photo(p, &id) {
+                    log(&format!("独立轮换失败：{e}"));
+                    continue;
+                }
+                used.push(p.id.clone());
+                crate::vault::edit(|v| v.record(p))?;
+            }
+        }
+        ensure!(!used.is_empty(), "已连接显示器没有可轮换的图片");
+        change(|cfg| {
+            for id in used {
+                cfg.record_change(&id)
+            }
+        })?;
+        return Ok(());
+    }
     let queued: Option<(Settings, Photo)> = read("upcoming.json").unwrap_or_default();
     let valid = |old: &Settings| {
         old.rotation_filter() == s.rotation_filter()
@@ -418,7 +556,10 @@ pub fn rotate(automatic: bool) -> Result<()> {
         Some((old, p))
             if s.prefetch
                 && valid(&old)
-                && !crate::vault::load()?.blocked(&p)
+                && !library.blocked(&p)
+                && (s.random_source != "favorites"
+                    || library.pool().iter().any(|item| item.id == p.id))
+                && p.matches(&s.rotation_filter(), &s.auto_change.orientation, screen)
                 && p.file(&s.root(), false).is_file() =>
         {
             p
