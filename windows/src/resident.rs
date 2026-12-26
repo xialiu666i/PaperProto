@@ -1,8 +1,9 @@
 use crate::{data, log, shell, system};
-use anyhow::{ensure, Result};
+use anyhow::{ensure, Context, Result};
 use std::{
     env,
-    process::Command,
+    io::{self, BufRead, BufReader, Write},
+    process::{Command, Stdio},
     ptr::{null, null_mut},
     time::{Duration, Instant},
 };
@@ -557,26 +558,18 @@ pub fn run(background: bool) -> Result<()> {
 pub fn apply_selected(photo: &data::Photo) -> Result<()> {
     let mut child = Command::new(env::current_exe()?)
         .arg("--apply")
-        .stdin(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
         .spawn()?;
-    let pipe = child
-        .stdin
-        .take()
-        .ok_or_else(|| anyhow::anyhow!("无法连接换图任务"))?;
-    let sent = serde_json::to_writer(pipe, photo);
-    let output = child.wait_with_output()?;
-    sent?;
-    if !output.status.success() {
-        let detail = String::from_utf8_lossy(&output.stderr);
-        ensure!(
-            !detail.trim().is_empty(),
-            "换图任务异常退出（{}）",
-            output.status
-        );
-        anyhow::bail!("{}", detail.trim());
+    let input = child.stdin.take().context("无法连接换图任务")?;
+    serde_json::to_writer(input, photo)?;
+    // 只等本次换图的确认行。等待管道关闭或进程退出还会等到系统配色广播结束。
+    let output = child.stdout.take().context("无法读取换图结果")?;
+    let mut reply = String::new();
+    if BufReader::new(output).read_line(&mut reply)? == 0 {
+        anyhow::bail!("换图任务异常退出（{}）", child.wait()?);
     }
-    Ok(())
+    serde_json::from_str::<Result<(), String>>(&reply)?.map_err(anyhow::Error::msg)
 }
 
 pub fn start() -> Result<()> {
@@ -614,11 +607,14 @@ pub fn start() -> Result<()> {
         return Ok(());
     }
     if mode == "--apply" {
-        let photo = serde_json::from_reader(std::io::stdin().lock())?;
-        if let Err(e) = system::set_photo(&photo, None) {
-            eprintln!("{e}");
-            return Err(e);
-        }
+        let photo = serde_json::from_reader(io::stdin().lock())?;
+        let applied = system::apply_photo(&photo, None);
+        let reply = applied.as_ref().map(|_| ()).map_err(ToString::to_string);
+        // 图库可能在下载期间已关闭，回传失败也要继续更新托盘和配色。
+        let mut output = io::stdout().lock();
+        let _ = writeln!(output, "{}", serde_json::json!(reply));
+        let _ = output.flush();
+        let wallpaper = applied?;
         // 即便用户已在下载过程中关窗，托盘仍需按手动换图时间重新计时。
         tray_command(RELOAD);
         log(&format!(
@@ -626,6 +622,7 @@ pub fn start() -> Result<()> {
             photo.source(),
             photo.resolution()
         ));
+        system::sync_applied(wallpaper);
         return Ok(());
     }
     if matches!(mode, "--rotate" | "--now") {

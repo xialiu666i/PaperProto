@@ -114,7 +114,7 @@ enum Event {
     Similar(HashSet<String>),
     Applied(Result<()>),
     Probed(Vec<&'static str>),
-    Color(Option<[u8; 3]>),
+    Color(system::Wallpaper, [u8; 3]),
     ColorError(String),
     Update(Result<Option<Release>>),
     Progress(u64),
@@ -162,7 +162,7 @@ struct Ui {
     send: SenderUi,
     palette: Palette,
     settings: Settings,
-    wallpaper: Option<(PathBuf, Option<std::time::SystemTime>)>,
+    wallpaper: Option<system::Wallpaper>,
     tab: usize,
     feed: Vec<Photo>,
     favorites: Vec<Photo>,
@@ -293,24 +293,24 @@ impl Ui {
     }
     fn extract(&mut self, force: bool) {
         // 一次系统配色广播可能触发多次激活和主题变更，只对新壁纸取色一次。
-        let source = system::current().map(|p| {
-            let modified = p.metadata().and_then(|m| m.modified()).ok();
-            (p, modified)
-        });
+        let source = system::current_wallpaper();
         if !force && source == self.wallpaper {
             return;
         }
         self.wallpaper = source.clone();
         let sync = self.settings.sync_system_accent || force;
-        self.send.work(move || {
-            let rgb = source.as_ref().and_then(|(p, _)| pictures::color(p).ok());
-            if sync && system::current().as_ref() == source.as_ref().map(|v| &v.0) {
-                if let Err(e) = system::sync(rgb) {
+        let tx = self.send.clone();
+        std::thread::spawn(move || {
+            let rgb = source.as_ref().and_then(|s| pictures::color(&s.path).ok());
+            if let (Some(wallpaper), Some(color)) = (&source, rgb) {
+                tx.send(Event::Color(wallpaper.clone(), color));
+            }
+            if sync {
+                if let Err(e) = system::sync(source.as_ref(), rgb) {
                     log(&format!("图库同步系统主题色失败：{e:#}"));
-                    return Event::ColorError(e.to_string());
+                    tx.send(Event::ColorError(e.to_string()));
                 }
             }
-            Event::Color(rgb)
         });
     }
     fn save(&mut self, f: impl FnOnce(&mut Settings)) -> Result<()> {
@@ -589,7 +589,7 @@ impl Ui {
                 self.available = Some(ids);
             }
             Event::ColorError(error) => self.notify(format!("同步系统主题色失败：{error}")),
-            Event::Color(Some(rgb)) => {
+            Event::Color(source, rgb) if Some(&source) == self.wallpaper.as_ref() => {
                 self.palette = Palette::new(system::dark(&self.settings), rgb)
             }
             Event::Update(result) => {

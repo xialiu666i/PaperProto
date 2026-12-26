@@ -80,7 +80,7 @@ pub fn dark(settings: &Settings) -> bool {
         }
     }
 }
-pub fn current() -> Option<PathBuf> {
+fn current() -> Option<PathBuf> {
     user()
         .open_subkey(DESKTOP)
         .and_then(|k| k.get_value::<String, _>("Wallpaper"))
@@ -94,6 +94,20 @@ pub fn current() -> Option<PathBuf> {
             t.is_file().then_some(t)
         })
 }
+
+#[derive(Clone, PartialEq)]
+pub struct Wallpaper {
+    pub path: PathBuf,
+    modified: Option<std::time::SystemTime>,
+}
+
+pub fn current_wallpaper() -> Option<Wallpaper> {
+    let path = current()?;
+    // 裁剪后的桌面副本会交替复用文件名，路径相同也可能已经换过图。
+    let modified = path.metadata().and_then(|m| m.modified()).ok();
+    Some(Wallpaper { path, modified })
+}
+
 const COLORS: [(&str, &str, &str); 7] = [
     (DWM, "AccentColor", "accentColor"),
     (DWM, "ColorizationColor", "colorizationColor"),
@@ -173,9 +187,13 @@ fn write_colors(state: &Value) -> Result<()> {
     }
     Ok(())
 }
-pub fn sync(color: Option<[u8; 3]>) -> Result<()> {
+pub fn sync(source: Option<&Wallpaper>, color: Option<[u8; 3]>) -> Result<()> {
     let _guard = lock("colors.lock")?;
     let restore = !settings()?.sync_system_accent;
+    // 等待上一轮系统广播时用户可能已经换图，拿到锁后再核对取色来源。
+    if !restore && current_wallpaper().as_ref() != source {
+        return Ok(());
+    }
     let exists = home().join(BACKUP).exists();
     if (restore && !exists) || (!restore && color.is_none()) {
         return Ok(());
@@ -380,6 +398,15 @@ pub fn retarget(old: &Path, new: &Path) -> Result<()> {
     Ok(())
 }
 pub fn set_photo(photo: &Photo, expected: Option<(&Settings, bool)>) -> Result<()> {
+    let wallpaper = apply_photo(photo, expected)?;
+    sync_applied(wallpaper);
+    Ok(())
+}
+
+pub fn apply_photo(
+    photo: &Photo,
+    expected: Option<(&Settings, bool)>,
+) -> Result<Option<Wallpaper>> {
     let file = pictures::original(photo)?;
     let _guard = lock("cache.lock")?;
     let s = settings()?;
@@ -401,16 +428,24 @@ pub fn set_photo(photo: &Photo, expected: Option<(&Settings, bool)>) -> Result<(
     }
     let prepared = prepare_desktop(photo, &file, &s)?;
     apply(&prepared, s.auto_change.multi_monitor_single)?;
-    change(|v| v.record_change(&photo.id))?;
+    let saved = change(|v| v.record_change(&photo.id))?;
     if let Err(e) = crate::vault::edit(|v| v.record(photo)) {
         log(&format!("记录壁纸历史失败：{e}"));
     }
-    if s.sync_system_accent {
-        if let Err(e) = pictures::color(&file).and_then(|c| sync(Some(c))) {
+    Ok(if saved.sync_system_accent {
+        current_wallpaper()
+    } else {
+        None
+    })
+}
+
+// 配色可能等待多个窗口处理广播，不能在此期间持有缓存锁。
+pub fn sync_applied(wallpaper: Option<Wallpaper>) {
+    if let Some(source) = wallpaper {
+        if let Err(e) = pictures::color(&source.path).and_then(|c| sync(Some(&source), Some(c))) {
             log(&format!("同步配色失败：{e}"));
         }
     }
-    Ok(())
 }
 
 // 生成单独的桌面副本，保留原图；交替使用两个文件，避免覆盖正在显示的文件。
