@@ -36,7 +36,16 @@ struct RootView: View {
             UserDefaults.standard.removeObject(forKey:"lanyu.openLibrary")
         }
         .onOpenURL { url in
-            if url.host=="library" {selectedTab=1}
+            if url.isFileURL {
+                let access=url.startAccessingSecurityScopedResource()
+                defer {if access {url.stopAccessingSecurityScopedResource()}}
+                do {
+                    let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? Int.max
+                    guard size<=64<<20 else {throw URLError(.dataLengthExceedsMaximum)}
+                    try LibraryStore.shared.importPhoto(Data(contentsOf:url,options:.mappedIfSafe))
+                }catch{LibraryStore.shared.failure="无法导入这张图片"}
+                selectedTab=1
+            }else if url.host=="library" {selectedTab=1}
             else if url.host=="random" {
                 Task {
                     if let photo=try? await RandomPicker.pick(filter:settings.gallery,useFavorites:settings.randomSource == .favorites){

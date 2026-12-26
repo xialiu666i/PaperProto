@@ -65,6 +65,12 @@ fun SettingsPage(model: LanyuModel, scroll: ScrollState, openCache: () -> Unit) 
         }
         Section("壁纸库") {
             CloudSettings(model)
+            Option("本地动态壁纸",Icons.Rounded.Wallpaper,"从导入图片轮播",{
+                val intent=android.content.Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                    .putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,android.content.ComponentName(context,LiveBackdrop::class.java))
+                try {context.startActivity(intent)}
+                catch(e:android.content.ActivityNotFoundException){android.widget.Toast.makeText(context,"系统不支持动态壁纸",android.widget.Toast.LENGTH_SHORT).show()}
+            })
             Toggle("通知栏快捷换图",Icons.Rounded.Notifications,notify) {
                 if(it && android.os.Build.VERSION.SDK_INT>=33) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 else {notify=it; notifications(context,it)}

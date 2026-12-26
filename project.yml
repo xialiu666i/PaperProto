@@ -43,6 +43,12 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.xialiu.PaperProto.wallpaper
             CFBundleURLSchemes: [lanyu-wallpaper]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: 图片
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.image]
+        LSSupportsOpeningDocumentsInPlace: YES
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

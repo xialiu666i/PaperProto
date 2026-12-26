@@ -19,6 +19,7 @@ struct WallpaperDetailView: View {
     @EnvironmentObject private var settings: SettingsStore
 
     @State private var mode: PreviewMode
+    @State private var focusing=false
     @State private var focus:Double = 0.5
     @State private var controlsHidden = false
     @State private var activeSheet: ActiveSheet?
@@ -173,10 +174,27 @@ struct WallpaperDetailView: View {
 
     private var previewControls: some View {
         VStack {
+            HStack {
+                Button {
+                    focusing=true
+                    Task {
+                        defer {focusing=false}
+                        do {
+                            focus=try await SmartCrop.focus(photo,size:displayPixels())
+                            UserDefaults.standard.set(focus,forKey:"crop."+photo.id)
+                        } catch {saveError="无法识别主体，请手动拖动"}
+                    }
+                } label: {
+                    if focusing { ProgressView() }
+                    else { Image(systemName:"viewfinder").padding(10).background(.ultraThinMaterial,in:Circle()) }
+                }.disabled(focusing).accessibilityLabel("识别主体")
             Slider(value:$focus,in:0...1,onEditingChanged:{ editing in
                 if !editing {UserDefaults.standard.set(focus,forKey:"crop."+photo.id)}
             }).frame(width:200).padding(.horizontal).background(.ultraThinMaterial,in:Capsule())
                 .accessibilityLabel("预览裁剪位置")
+            }
+            Button("保存裁剪版") {Task {await saveToPhotos(saveCrop:true)}}
+                .font(.caption.bold()).padding(8).background(.ultraThinMaterial,in:Capsule())
             modePicker
         }
             .opacity(controlsHidden ? 0 : 1)
@@ -429,7 +447,7 @@ struct WallpaperDetailView: View {
     // MARK: - 保存到相册
 
     @MainActor
-    private func saveToPhotos() async {
+    private func saveToPhotos(saveCrop:Bool=false) async {
         guard saveState != .saving else { return }
         saveState = .saving
         var tempFile: URL?
@@ -445,8 +463,11 @@ struct WallpaperDetailView: View {
                 return
             }
             // 原始文件直接交给系统写相册，不在 App 内存里解码 5K/8K 大图，保存的也是原始分辨率
-            let data = try await ImageLoader.shared.downloadData(for: url)
-            let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension
+            var data = try await ImageLoader.shared.downloadData(for: url)
+            if saveCrop {
+                data=try await SmartCrop.render(data,size:displayPixels(),focus:focus)
+            }
+            let ext = saveCrop || url.pathExtension.isEmpty ? "jpg" : url.pathExtension
             let file = FileManager.default.temporaryDirectory
                 .appendingPathComponent("岚屿-\(photo.id).\(ext)")
             try data.write(to: file, options: .atomic)
