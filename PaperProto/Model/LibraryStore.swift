@@ -76,7 +76,28 @@ final class LibraryStore: ObservableObject {
     func active(_ key: String) -> Bool { document.records[key]?.on == true }
     func isFavorite(_ photo: PaperPhoto) -> Bool { active("f:"+photo.id) }
     func blocked(_ photo: PaperPhoto) -> Bool { active("b:"+photo.id) }
-    func members(_ name: String) -> [PaperPhoto] { photos("m:\(name):").filter(isFavorite) }
+    func members(_ name: String) -> [PaperPhoto] {
+        var list=photos("m:\(name):").filter(isFavorite)
+        if let id=document.records["cover:"+name]?.text,let i=list.firstIndex(where:{$0.id==id}) {
+            let cover=list.remove(at:i)
+            list.insert(cover,at:0)
+        }
+        return list
+    }
+    func rename(_ old:String,to name:String?) {
+        if let name {
+            mark("g:"+name,true,save:false)
+            mark("r:"+name,active("r:"+old),save:false)
+            mark("cover:"+name,true,text:document.records["cover:"+old]?.text ?? "",save:false)
+        }
+        for p in photos("m:\(old):") {
+            if let name {mark("m:\(name):"+p.id,true,p,save:false)}
+            mark("m:\(old):"+p.id,false,p,save:false)
+        }
+        mark("cover:"+old,false,save:false)
+        mark("r:"+old,false,save:false)
+        mark("g:"+old,false)
+    }
     func uses(_ photo:PaperPhoto) -> Int {
         rows("h:").filter { $0.value.photo?.id == photo.id }.count
     }

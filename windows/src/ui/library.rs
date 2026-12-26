@@ -4,6 +4,7 @@ use crate::{cloud, vault};
 #[derive(Clone, Copy)]
 pub(super) enum Field {
     Group,
+    Rename,
     Plan,
     Search,
     Server,
@@ -34,6 +35,7 @@ impl Ui {
             Field::Plan => "保存当前图库和轮换规则 · 方案名称",
             Field::Edge => "自定义最小长边（像素，0 表示不限）",
             Field::Group => "新建收藏夹",
+            Field::Rename => "重命名收藏夹",
             Field::Search => "搜索标题、作者、分辨率或来源",
             Field::Server => "WebDAV 或岚屿服务 · HTTPS 目录地址",
             Field::Account => "同步账号",
@@ -125,6 +127,24 @@ impl Ui {
         let raw = String::from_utf16_lossy(&data[..n as usize]);
         let value = raw.trim();
         match field {
+            Field::Rename => {
+                ensure!(
+                    !value.is_empty() && value.chars().count() <= 40 && !value.contains(':'),
+                    "名称无效"
+                );
+                ensure!(!vault::load()?.active(&format!("g:{value}")), "名称已使用");
+                if let Some(group) = self.shelf.strip_prefix("夹 · ").map(str::to_owned) {
+                    self.shelf = format!("夹 · {value}");
+                    self.edit_library(|v| v.rename(&group, Some(value)))?;
+                    self.save(|s| {
+                        for name in s.monitors.values_mut() {
+                            if name == &group {
+                                *name = value.to_owned();
+                            }
+                        }
+                    })?;
+                }
+            }
             Field::Group => {
                 ensure!(
                     !value.is_empty() && value.chars().count() <= 40 && !value.contains(':'),
@@ -288,6 +308,11 @@ impl Ui {
                 .contains(&self.search)
             });
         }
+        if let Some(group) = self.shelf.strip_prefix("夹 · ") {
+            if let Some(cover) = v.doc.records.get(&format!("cover:{group}")) {
+                list.sort_by_key(|p| p.id != cover.text);
+            }
+        }
         self.shelf_photos = list;
         self.layout_width = 0;
         Ok(())
@@ -325,6 +350,7 @@ impl Ui {
                 }
                 .into(),
             );
+            labels.push("重命名…".into());
             labels.push("删除分组…".into());
         }
         let Some(index) = menu(
@@ -349,12 +375,12 @@ impl Ui {
                 if selected {
                     self.save(|s| s.random_source = "favorites".into())?;
                 }
+            } else if index == count + 2 {
+                self.ask(Field::Rename, &g)?;
             } else if confirm(self.hwnd, "删除分组并保留其中的收藏？") {
                 self.shelf = "全部".into();
-                self.edit_library(|v| {
-                    v.mark(format!("g:{g}"), false, None, "");
-                    v.mark(key, false, None, "");
-                })?;
+                self.edit_library(|v| v.rename(&g, None))?;
+                self.save(|s| s.monitors.retain(|_, name| name != &g))?;
             }
         }
         Ok(())
@@ -376,6 +402,7 @@ impl Ui {
             "查找相似壁纸".into(),
             "备份这张原图".into(),
             "设为指定显示器壁纸…".into(),
+            "设为收藏夹封面…".into(),
         ];
         labels.extend(groups.iter().map(|g| {
             format!(
@@ -416,8 +443,24 @@ impl Ui {
                 Ok("已保存本地副本，开启原图同步可上传".into())
             }),
             Some(5) => self.monitor_menu(Some(photo))?,
+            Some(6) => {
+                let targets: Vec<_> = groups
+                    .iter()
+                    .filter(|g| {
+                        v.active(&format!("m:{g}:{}", photo.id))
+                            && v.active(&format!("f:{}", photo.id))
+                    })
+                    .cloned()
+                    .collect();
+                ensure!(!targets.is_empty(), "先将图片加入收藏夹");
+                if let Some(i) = menu(self.hwnd, &targets, None) {
+                    self.edit_library(|v| {
+                        v.mark(format!("cover:{}", targets[i]), true, None, &photo.id)
+                    })?;
+                }
+            }
             Some(i) => self.edit_library(|v| {
-                let key = format!("m:{}:{}", groups[i - 6], photo.id);
+                let key = format!("m:{}:{}", groups[i - 7], photo.id);
                 let favorite = format!("f:{}", photo.id);
                 let selected = v.active(&key) && v.active(&favorite);
                 if !selected {

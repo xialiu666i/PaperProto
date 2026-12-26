@@ -5,6 +5,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -45,7 +46,7 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
                 "已保存 $count / ${items.size} 张"
             }
         } else {
-            for(photo in items) {
+            vault.batch { for(photo in items) {
                 when(action){
                     "restore" ->vault.favorite(photo,true)
                     "remove" ->vault.favorite(photo,false)
@@ -57,18 +58,20 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
                     "hide"->vault.mark("b:"+photo.id,true,photo)
                     "show"->vault.mark("b:"+photo.id,false,photo)
                 }
-            }
+            } }
             editsDone()
         }
         finishSelection()
     }
-    var revision by mutableStateOf(0)
+    var revision by mutableIntStateOf(0)
     var syncing by mutableStateOf(false)
     var status by mutableStateOf("")
     private var syncJob: Job? = null
+    private var syncPending=false
 
     fun refreshLibrary() {
         favorites=library.favorites
+        photos=photos.filterNot {vault.active("b:"+it.id)}
         revision++
     }
 
@@ -78,7 +81,8 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun sync(manual:Boolean=true) {
-        if (manual && syncing) return
+        if (syncing) { syncPending=true; return }
+        if(cloud.address.isEmpty())return
         syncJob?.cancel()
         syncJob=viewModelScope.launch {
             if(!manual) kotlinx.coroutines.delay(1200)
@@ -93,7 +97,10 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
                 status="同步失败 · "+(e.message ?: "检查连接")
                 Log.w("Lanyu","同步失败 ${e.javaClass.simpleName}")
                 if(manual) message(status)
-            } finally { syncing=false }
+            } finally {
+                syncing=false
+                if(syncPending) {syncPending=false;sync(true)}
+            }
         }
     }
     fun sendDevice(key:String, action:String,photo: Photo?=null) {
@@ -162,7 +169,11 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
             "屏蔽"-> vault.photos("b:")
             "最近删除"-> vault.photos("f:",false)
             "本地"-> favorites.filter {it.id.startsWith("local-")}
-            else -> vault.members(shelf.removePrefix("夹 · "))
+            else -> {
+                val name=shelf.removePrefix("夹 · ")
+                val cover=vault.cover(name)
+                vault.members(name).sortedByDescending {it.id==cover?.id}
+            }
         }
         return list.filter { query.isBlank() || listOf(it.title,it.author,it.source.label,it.resolution,it.id).any { value-> value.contains(query,true) } }
     }
@@ -226,7 +237,7 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearFavorites() {
-        favorites.forEach { vault.favorite(it,false) }
+        vault.batch { favorites.forEach { vault.favorite(it,false) } }
         editsDone()
         Log.i("Lanyu", "已清空收藏")
     }

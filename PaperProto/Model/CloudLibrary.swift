@@ -78,7 +78,10 @@ final class CloudLibrary: ObservableObject {
         busy = true
         defer {
             busy = false
-            if again { again=false; schedule() }
+            if again {
+                again=false
+                Task {await sync()}
+            }
         }
         do {
             var item: CFTypeRef?

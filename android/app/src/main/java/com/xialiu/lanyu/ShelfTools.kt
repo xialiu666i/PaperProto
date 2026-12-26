@@ -23,6 +23,8 @@ fun ShelfTools(model:LanyuModel, photos:List<Photo>) {
         if(it.isNotEmpty()) model.importImages(it)
     }
     var group by remember { mutableStateOf(false) }
+    var rename by remember { mutableStateOf<String?>(null) }
+    var remove by remember { mutableStateOf<String?>(null) }
     val groups=remember(model.revision) { model.vault.groups }
     Column {
         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -43,21 +45,29 @@ fun ShelfTools(model:LanyuModel, photos:List<Photo>) {
         if(model.shelf.startsWith("夹 · ")) {
             val name=model.shelf.removePrefix("夹 · ")
             val picked=model.vault.active("r:$name")
-            Row {
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
                 TextButton({
                     model.vault.mark("r:$name",!picked)
                     if(!picked) model.change(model.settings.copy(useFavorites=true))
                     model.editsDone()
                 }) { Text(if(picked) "移出轮换" else "加入轮换") }
-                TextButton({
-                    model.vault.mark("g:$name",false)
-                    model.vault.mark("r:$name",false)
-                    model.shelf="全部"
-                    model.editsDone()
-                }) { Text("删除分组") }
+                TextButton({rename=name}){Text("重命名")}
+                TextButton({remove=name}){Text("删除分组")}
             }
         }
 
+    }
+    remove?.let {old->
+        AlertDialog({ remove=null },title={Text("删除分组「$old」？")},text={Text("其中的图片会保留在全部收藏中。")},
+            confirmButton={TextButton({model.vault.rename(old,null);model.shelf="全部";model.editsDone();remove=null}){Text("删除")}},
+            dismissButton={TextButton({remove=null}){Text("取消")}})
+    }
+    rename?.let {old->
+        var name by remember {mutableStateOf(old)}
+        AlertDialog({rename=null},title={Text("重命名收藏夹")},text={OutlinedTextField(name,{name=it},singleLine=true)},
+            confirmButton={TextButton({
+                model.vault.rename(old,name.trim());model.shelf="夹 · "+name.trim();model.editsDone();rename=null
+            },enabled=name.trim().length in 1..40 && ':' !in name && name.trim() !in groups){Text("保存")}})
     }
     if(group) GroupDialog(model,emptyList()) {group=false}
 }
@@ -110,6 +120,10 @@ fun PhotoOptions(model:LanyuModel,photo:Photo) {
             for(name in vault.groups) {
                 val key="m:$name:"+photo.id
                 val selected=vault.active(key) && vault.active("f:"+photo.id)
+                if(selected) DropdownMenuItem({Text("设为封面 · "+name)},{
+                    vault.mark("cover:$name",true,text=photo.id)
+                    model.editsDone();opened=false
+                })
                 DropdownMenuItem({Text((if(selected)"移出 " else "加入 ")+name)},{
                     if(selected) { vault.mark(key,false,photo);model.editsDone() }
                     else model.addTo(name,listOf(photo))

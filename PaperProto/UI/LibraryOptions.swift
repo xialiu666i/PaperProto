@@ -134,6 +134,11 @@ struct LibraryOptions: View {
         }
         ForEach(library.groups,id:\.self) { group in
             let selected = library.isFavorite(photo) && library.active("m:\(group):"+photo.id)
+            if selected {
+                Button("设为封面 · "+group,systemImage:"photo") {
+                    library.mark("cover:"+group,true,text:photo.id)
+                }
+            }
             Button((selected ? "移出 " : "加入 ")+group,systemImage:selected ? "checkmark.circle":"folder.badge.plus") {
                 library.assign(photo,group:group)
             }
@@ -146,6 +151,8 @@ struct ShelfHeader: View {
     @EnvironmentObject private var settings: SettingsStore
     @Binding var shelf: String
     @State private var newGroup = false
+    @State private var renaming:String?
+    @State private var deleting=false
     @State private var name = ""
     @State private var picks: [PhotosPickerItem] = []
     @State private var importing = false
@@ -178,11 +185,8 @@ struct ShelfHeader: View {
                             if !library.active("r:"+group) { settings.randomSource = .favorites }
                             library.mark("r:"+group,!library.active("r:"+group))
                         }
-                        Button("删除分组",role:.destructive) {
-                            library.mark("g:"+group,false)
-                            library.mark("r:"+group,false)
-                            shelf = "全部"
-                        }
+                        Button("重命名"){renaming=group;name=group;newGroup=true}
+                        Button("删除分组",role:.destructive) {deleting=true}
                     }
                 }
                 if shelf=="历史", let last=library.photos("h:\(library.device):").dropFirst().first {
@@ -193,15 +197,22 @@ struct ShelfHeader: View {
             if let failure=library.failure { Text(failure).foregroundStyle(.red) }
         }
         .padding(.horizontal,16).padding(.vertical,10)
-        .alert("新建收藏夹",isPresented:$newGroup) {
+        .confirmationDialog("删除分组并保留全部收藏？",isPresented:$deleting,titleVisibility:.visible) {
+            Button("删除",role:.destructive) {
+                library.rename(String(shelf.dropFirst(4)),to:nil)
+                shelf="全部"
+            }
+        }
+        .alert(renaming == nil ? "新建收藏夹":"重命名收藏夹",isPresented:$newGroup) {
             TextField("名称",text:$name)
-            Button("取消",role:.cancel) { name="" }
-            Button("新建") {
+            Button("取消",role:.cancel) { name="";renaming=nil }
+            Button("保存") {
                 let group=name.trimmingCharacters(in:.whitespacesAndNewlines)
-                library.mark("g:"+group,true)
+                if let old=renaming {library.rename(old,to:group)} else {library.mark("g:"+group,true)}
+                renaming=nil
                 shelf="夹 · "+group
                 name=""
-            }.disabled(name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || name.contains(":") || name.count>40)
+            }.disabled(name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || name.contains(":") || name.count>40 || library.groups.contains(name.trimmingCharacters(in:.whitespacesAndNewlines)))
         }
         .onChange(of:picks) { _,items in
             guard !items.isEmpty else {return}

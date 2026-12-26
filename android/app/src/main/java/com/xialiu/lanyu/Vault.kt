@@ -23,7 +23,37 @@ class Vault(private val prefs: SharedPreferences) {
     }
     private fun record(at: Long, on: Boolean, photo: Photo?, text: String) = JSONObject()
         .put("at",at).put("by",device).put("on",on).put("photo",photo?.json()).put("text",text)
-    private fun persist() = prefs.edit { putString("records", data.toString()) }
+    private var batching=false
+    private fun persist() {
+        if(!batching) prefs.edit { putString("records", data.toString()) }
+    }
+    // 一次批量操作只序列化一次，避免处理大量收藏时反复重写整个库。
+    @Synchronized fun batch(block:()->Unit) {
+        val nested=batching
+        batching=true
+        try {block()} finally { batching=nested;persist() }
+    }
+    fun cover(group:String):Photo? {
+        val id=entries("cover:$group").firstOrNull {it.first=="cover:$group"}?.second?.text("text")
+        val members=members(group)
+        return members.firstOrNull {it.id==id} ?: members.firstOrNull()
+    }
+    fun rename(group:String,to:String?)=batch {
+        val items=photos("m:$group:")
+        val cover=cover(group)
+        if(to!=null){
+            mark("g:$to",true)
+            mark("r:$to",active("r:$group"))
+            if(cover!=null)mark("cover:$to",true,text=cover.id)
+        }
+        for(photo in items){
+            if(to!=null)mark("m:$to:"+photo.id,true,photo)
+            mark("m:$group:"+photo.id,false,photo)
+        }
+        mark("g:$group",false)
+        mark("r:$group",false)
+        mark("cover:$group",false)
+    }
 
     @Synchronized fun mark(key: String, on: Boolean, photo: Photo? = null, text: String = "") {
         clock = maxOf(System.currentTimeMillis(), clock+1)
@@ -52,15 +82,8 @@ class Vault(private val prefs: SharedPreferences) {
         persist()
     }
 
-    @Synchronized fun snapshot(images: Boolean = true): JSONObject {
-        val copy = JSONObject(data.toString())
-        if (!images) {
-            data.keys().forEach { key ->
-                if (data.getJSONObject(key).optJSONObject("photo")?.text("id")?.startsWith("local-")==true) copy.remove(key)
-            }
-        }
-        return JSONObject().put("version",1).put("records",copy)
-    }
+    @Synchronized fun snapshot(): JSONObject =
+        JSONObject().put("version",1).put("records",JSONObject(data.toString()))
 
     @Synchronized fun merge(doc: JSONObject) {
         require(doc.getInt("version")==1)
@@ -71,6 +94,7 @@ class Vault(private val prefs: SharedPreferences) {
             val at=row.getLong("at")
             val by=row.getString("by")
             require(at in 0..System.currentTimeMillis()+86_400_000 && row.get("on") is Boolean)
+            require(row.get("text") is String)
             val old=data.optJSONObject(key)
             old==null || at>old.getLong("at") || (at==old.getLong("at") && by>old.getString("by"))
         }.toList()

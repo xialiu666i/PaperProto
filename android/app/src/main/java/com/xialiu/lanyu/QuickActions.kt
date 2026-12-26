@@ -10,6 +10,7 @@ import android.service.quicksettings.TileService
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
 import androidx.work.*
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -75,7 +76,7 @@ fun notifications(context:Context,enabled:Boolean) {
     val manager=context.getSystemService(NotificationManager::class.java)
     val allowed=Build.VERSION.SDK_INT<33 || context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
     val show=enabled && allowed
-    context.getSharedPreferences("lanyu",Context.MODE_PRIVATE).edit().putBoolean("notify",show).apply()
+    context.getSharedPreferences("lanyu",Context.MODE_PRIVATE).edit { putBoolean("notify",show) }
     if(!show) {manager.cancel(NOTIFICATION);return}
     manager.createNotificationChannel(NotificationChannel(CHANNEL,"快捷换图",NotificationManager.IMPORTANCE_LOW))
     val item=NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.drawable.brand_mask)

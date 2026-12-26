@@ -70,6 +70,33 @@ impl Vault {
             .map(|(k, _)| k[2..].to_owned())
             .collect()
     }
+    pub fn rename(&mut self, old: &str, new: Option<&str>) {
+        if let Some(name) = new {
+            let cover = self
+                .doc
+                .records
+                .get(&format!("cover:{old}"))
+                .map(|r| r.text.clone())
+                .unwrap_or_default();
+            self.mark(format!("g:{name}"), true, None, "");
+            self.mark(
+                format!("r:{name}"),
+                self.active(&format!("r:{old}")),
+                None,
+                "",
+            );
+            self.mark(format!("cover:{name}"), true, None, &cover);
+        }
+        for photo in self.photos(&format!("m:{old}:"), true) {
+            if let Some(name) = new {
+                self.mark(format!("m:{name}:{}", photo.id), true, Some(&photo), "");
+            }
+            self.mark(format!("m:{old}:{}", photo.id), false, Some(&photo), "");
+        }
+        for prefix in ["g", "r", "cover"] {
+            self.mark(format!("{prefix}:{old}"), false, None, "");
+        }
+    }
     pub fn blocked(&self, p: &Photo) -> bool {
         self.active(&format!("b:{}", p.id))
     }
