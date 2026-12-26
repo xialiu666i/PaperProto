@@ -7,7 +7,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 // 各端共用独立条目。取消收藏也留下时间标记，离线设备上线时不会把它重新加回来。
-class Vault(private val prefs: SharedPreferences) {
+class Vault(private val prefs: SharedPreferences, val available: (Photo) -> Boolean) {
     val device = prefs.getString("device", null) ?: UUID.randomUUID().toString().also { id ->
         prefs.edit { putString("device", id) }
     }
@@ -39,7 +39,7 @@ class Vault(private val prefs: SharedPreferences) {
         return members.firstOrNull {it.id==id} ?: members.firstOrNull()
     }
     fun rename(group:String,to:String?)=batch {
-        val items=photos("m:$group:")
+        val items=entries("m:$group:").mapNotNull { it.second.optJSONObject("photo")?.photo() }
         val cover=cover(group)
         if(to!=null){
             mark("g:$to",true)
@@ -67,17 +67,24 @@ class Vault(private val prefs: SharedPreferences) {
         data.keys().asSequence().filter { it.startsWith(prefix) && active(it)==on }
             .map { it to data.getJSONObject(it) }.sortedByDescending { it.second.getLong("at") }.toList()
 
+    // 保留尚未下载的云端记录用于同步和改名，展示与轮换只使用本机能打开的文件。
     fun photos(prefix: String, on: Boolean = true) = entries(prefix,on)
-        .mapNotNull { it.second.optJSONObject("photo")?.photo() }.distinctBy { it.id }
+        .mapNotNull { it.second.optJSONObject("photo")?.photo() }.distinctBy { it.id }.filter(available)
+
+    fun history(screen: Screen) = entries("h:$device:").filter { (_, row) ->
+        val target = row.text("text")
+        // 旧记录没有屏幕标识。分屏时“上一张”以桌面为准，跳过插在中间的锁屏记录。
+        if (screen == Screen.Lock) target != Screen.Home.name else target != Screen.Lock.name
+    }.mapNotNull { it.second.optJSONObject("photo")?.photo() }.distinctBy { it.id }.filter(available)
 
     val groups get() = entries("g:").map { it.first.removePrefix("g:") }
     fun members(name: String) = photos("m:$name:").filter { active("f:"+it.id) }
 
     @Synchronized fun favorite(photo: Photo, on: Boolean) = mark("f:"+photo.id,on,photo)
 
-    @Synchronized fun remember(photo: Photo) {
+    @Synchronized fun remember(photo: Photo, screen: Screen) {
         val at = maxOf(System.currentTimeMillis(),clock+1)
-        mark("h:$device:$at",true,photo)
+        mark("h:$device:$at",true,photo,screen.name)
         entries("h:").drop(300).forEach { data.remove(it.first) }
         persist()
     }

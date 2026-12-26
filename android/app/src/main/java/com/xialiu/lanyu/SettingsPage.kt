@@ -117,6 +117,27 @@ fun SettingsPage(model: LanyuModel, scroll: ScrollState, openCache: () -> Unit) 
             if(settings.screen==Screen.Both) Toggle("桌面与锁屏使用不同图片",Icons.Rounded.Layers,settings.different) {
                 model.change(settings.copy(different=it))
             }
+            if (settings.screen == Screen.Both && settings.different) {
+                val plans = remember(model.revision) {
+                    model.vault.entries("p:").map { it.first.removePrefix("p:") }
+                }
+                Choice("锁屏方案", Icons.Rounded.Bookmarks, settings.lockPlan, listOf("") + plans, {
+                    when {
+                        it.isEmpty() -> "跟随桌面"
+                        it in plans -> it
+                        else -> "方案已移除，请重选"
+                    }
+                }) { model.change(settings.copy(lockPlan = it)) }
+                if (settings.automatic) {
+                    Choice("锁屏间隔", Icons.Rounded.Timer, settings.lockMinutes, listOf(0, 30, 60, 120, 240, 360, 720, 1440), {
+                        when (it) {
+                            0 -> "跟随桌面"
+                            30 -> "30 分钟"
+                            else -> "${it / 60} 小时"
+                        }
+                    }) { model.change(settings.copy(lockMinutes = it)) }
+                }
+            }
             Toggle("预下载下一张",Icons.Rounded.Download,settings.prefetch){model.change(settings.copy(prefetch=it))}
             Toggle("离线时使用缓存",Icons.Rounded.Folder,settings.offline){model.change(settings.copy(offline=it))}
             Toggle("仅不限流量网络",Icons.Rounded.Wifi,settings.unmetered){model.change(settings.copy(unmetered=it))}

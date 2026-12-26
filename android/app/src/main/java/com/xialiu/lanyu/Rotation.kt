@@ -9,6 +9,8 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,7 +34,17 @@ suspend fun LanyuApp.candidates(filter: Filter, favorites: Boolean): List<Photo>
     return result.filterNot { vault.active("b:"+it.id) }
 }
 
-suspend fun LanyuApp.rotate(settings: Settings): Boolean {
+// 通知、桌面小组件和两条周期任务都可能同时唤醒。串行选图，防止重复消费队列。
+suspend fun LanyuApp.rotate(settings: Settings, lockTask: Boolean? = null): Boolean = rotationLock.withLock {
+    if (!settings.separateLock) return@withLock rotateOne(settings)
+    val home = lockTask != true && rotateOne(settings.copy(screen = Screen.Home))
+    if (lockTask == false) return@withLock home
+    val target = library.lockSettings(settings) ?: return@withLock home
+    val desktop = library.vault.history(Screen.Home).firstOrNull()
+    rotateOne(target, desktop?.id, useQueue = false) || home
+}
+
+private suspend fun LanyuApp.rotateOne(settings: Settings, exclude: String? = null, useQueue: Boolean = true): Boolean {
     val recent = library.recent
     val now=java.time.LocalDateTime.now()
     val dark=(resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -46,8 +58,8 @@ suspend fun LanyuApp.rotate(settings: Settings): Boolean {
     val cutoff=System.currentTimeMillis()-settings.avoidDays*86_400_000L
     val skipped=library.vault.entries("h:").filter { it.second.getLong("at")>cutoff }
         .mapNotNull {it.second.optJSONObject("photo")?.text("id")}.toSet()
-    val queued=library.vault.entries("q:"+library.vault.device+":").asReversed().firstNotNullOfOrNull { (key,row)->
-        row.optJSONObject("photo")?.photo()?.takeIf {filter.matches(it) && !library.vault.active("b:"+it.id)}?.let {key to it}
+    val queued=if (!useQueue) null else library.vault.entries("q:"+library.vault.device+":").asReversed().firstNotNullOfOrNull { (key,row)->
+        row.optJSONObject("photo")?.photo()?.takeIf {library.vault.available(it) && filter.matches(it) && !library.vault.active("b:"+it.id)}?.let {key to it}
     }
     if(queued!=null) {
         images.apply(queued.second,settings.screen)
@@ -60,7 +72,7 @@ suspend fun LanyuApp.rotate(settings: Settings): Boolean {
         if(!settings.offline || settings.useFavorites || keyword.isNotBlank() || filter.topic!=Topic.All) throw e
         images.info().photos.filter { it.source in filter.active && filter.matches(it) }
     }
-    val choices=pool.filterNot { it.id in skipped || library.vault.active("b:"+it.id) }
+    val choices=pool.filterNot { it.id == exclude || it.id in skipped || library.vault.active("b:"+it.id) }
     if (choices.isEmpty()) return false
     // 先尝试未用过的壁纸。收藏很少时从最久未使用的开始，防止用尽后停止轮换。
     val ordered = choices.sortedBy { photo ->
@@ -92,14 +104,28 @@ suspend fun LanyuApp.rotate(settings: Settings): Boolean {
 class RotationWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as LanyuApp
+        val lockTask = inputData.getBoolean(LOCK_TASK, false)
         val settings = app.library.settings()
-        if (!settings.automatic) return Result.success()
+        val target = settings.scheduledTarget(lockTask) ?: return Result.success()
         return try {
-            if(app.cloud.automatic) {
+            if (app.cloud.automatic || app.cloud.receive) {
+                val vault = app.library.vault
+                fun lastChange() = vault.entries("h:" + vault.device + ":").firstOrNull()?.first
+                val before = lastChange()
                 try { app.cloud.sync() }
-                catch(e:Exception){ currentCoroutineContext().ensureActive();Log.w("Lanyu","轮换前同步失败，使用本机库") }
+                catch(e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    Log.w("Lanyu", "轮换前同步失败，使用本机库")
+                }
+                // 即使确认上传失败，已经成功的遥控或用户手动换图也优先于周期任务。
+                if (before != lastChange()) {
+                    Log.i("Lanyu", "同步期间已换图，跳过本轮定时任务")
+                    return Result.success()
+                }
             }
-            if (!app.rotate(settings)) Log.i("Lanyu", "轮换没有符合条件的图片，等待下一周期")
+            val current = app.library.settings()
+            if (current.scheduledTarget(lockTask) != target) return Result.success()
+            if (!app.rotate(current, lockTask)) Log.i("Lanyu", "轮换没有符合条件的图片，等待下一周期")
             Result.success()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
@@ -112,27 +138,39 @@ class RotationWorker(context: Context, params: WorkerParameters) : CoroutineWork
     companion object {
         private const val TASK = "lanyu-wallpaper"
 
-        fun schedule(context: Context, settings: Settings) {
+        private const val LOCK_TASK = "lanyu-wallpaper-lock"
+
+        fun schedule(context: Context, old: Settings, settings: Settings) {
             val manager = WorkManager.getInstance(context)
-            if (!settings.automatic) {
-                manager.cancelUniqueWork(TASK)
-                Log.i("Lanyu", "已取消定时换壁纸")
-                return
+            for (lockTask in listOf(false, true)) {
+                val name = if (lockTask) LOCK_TASK else TASK
+                val target = settings.scheduledTarget(lockTask)
+                val previous = old.scheduledTarget(lockTask)
+                if (target == null) {
+                    if (previous != null) manager.cancelUniqueWork(name)
+                    continue
+                }
+                fun interval(s: Settings) = if (lockTask && s.lockMinutes > 0) s.lockMinutes else s.minutes
+                fun constraints(s: Settings) = Constraints.Builder()
+                    .setRequiresBatteryNotLow(s.battery)
+                    .setRequiresCharging(s.charge)
+                    .setRequiredNetworkType(when {
+                        s.unmetered -> NetworkType.UNMETERED
+                        s.offline || (s.useFavorites && (!lockTask || s.lockPlan.isEmpty())) -> NetworkType.NOT_REQUIRED
+                        else -> NetworkType.CONNECTED
+                    }).build()
+
+                // 只重建间隔或运行条件变化的任务，修改锁屏设置不会重置桌面的倒计时。
+                if (previous != null && interval(old) == interval(settings) && constraints(old) == constraints(settings)) continue
+                val minutes = interval(settings).toLong()
+                val work = PeriodicWorkRequestBuilder<RotationWorker>(minutes, TimeUnit.MINUTES)
+                    .setInitialDelay(minutes, TimeUnit.MINUTES)
+                    .setInputData(workDataOf(LOCK_TASK to lockTask))
+                    .setConstraints(constraints(settings))
+                    .build()
+                manager.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, work)
+                Log.i("Lanyu", "已安排${target.label}轮换 间隔=$minutes 分钟")
             }
-            val interval = settings.minutes.toLong()
-            // 第一次到期再换图，调整间隔时重置倒计时，避免重复创建任务。
-            val builder = PeriodicWorkRequestBuilder<RotationWorker>(interval, TimeUnit.MINUTES)
-                .setInitialDelay(interval, TimeUnit.MINUTES)
-            val constraints = Constraints.Builder()
-                .setRequiresBatteryNotLow(settings.battery)
-                .setRequiresCharging(settings.charge)
-            if (!settings.useFavorites) {
-                if(settings.unmetered) constraints.setRequiredNetworkType(NetworkType.UNMETERED)
-                else if(!settings.offline) constraints.setRequiredNetworkType(NetworkType.CONNECTED)
-            }
-            builder.setConstraints(constraints.build())
-            manager.enqueueUniquePeriodicWork(TASK, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, builder.build())
-            Log.i("Lanyu", "启用定时换壁纸 间隔=$interval 分钟，收藏=${settings.useFavorites}")
         }
     }
 }

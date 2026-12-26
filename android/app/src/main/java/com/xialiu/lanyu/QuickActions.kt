@@ -30,7 +30,7 @@ class QuickWorker(context:Context, params: WorkerParameters): CoroutineWorker(co
             val settings=app.library.settings()
             if(inputData.getBoolean("previous",false)){
                 val vault=app.library.vault
-                val photo=vault.photos("h:"+vault.device+":").getOrNull(1) ?: return Result.failure()
+                val photo=vault.history(settings.screen).getOrNull(1) ?: return Result.failure()
                 app.images.apply(photo,settings.screen)
             } else if(!app.rotate(settings))return Result.failure()
             Result.success()

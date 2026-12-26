@@ -150,7 +150,7 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
         catch(e:Exception){message("方案格式有误")}
     }
     fun previous() {
-        val list=vault.photos("h:"+vault.device+":")
+        val list=vault.history(settings.screen)
         val photo=list.getOrNull(1)
         if(photo==null) message("还没有上一张壁纸") else apply(photo,settings.screen)
     }
@@ -218,10 +218,7 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
         val reset = old.filter != new.filter
         library.save(new, reset)
         settings = new
-        if (old.automatic != new.automatic || (new.automatic &&
-                (old.minutes != new.minutes || old.useFavorites != new.useFavorites || old.battery!=new.battery || old.charge!=new.charge || old.unmetered!=new.unmetered || old.offline!=new.offline))) {
-            RotationWorker.schedule(app, new)
-        }
+        RotationWorker.schedule(app, old, new)
         if (reset || old.useFavorites != new.useFavorites) {
             cancelShuffle()
         }

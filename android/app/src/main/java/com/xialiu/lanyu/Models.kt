@@ -102,8 +102,20 @@ data class Settings(
     val charge:Boolean=false,
     val offline:Boolean=false,
     val prefetch:Boolean=false,
-    val different:Boolean=false
+    val different: Boolean = false,
+    val lockPlan: String = "",
+    val lockMinutes: Int = 0
 ) {
+    val separateLock get() = screen == Screen.Both && different && (lockPlan.isNotEmpty() || lockMinutes > 0)
+
+    // 独立周期启用后，桌面任务只改桌面。取消分屏时已唤醒的锁屏任务也须跳过。
+    fun scheduledTarget(lockTask: Boolean): Screen? = when {
+        !automatic -> null
+        !separateLock -> if (lockTask) null else screen
+        lockTask -> Screen.Lock
+        else -> Screen.Home
+    }
+
     // 单独配置轮换时保留清晰度，但清除发现页主题，以免覆盖轮换图库。
     val rotationFilter get() = filter.copy(
         format = rotationFormat,

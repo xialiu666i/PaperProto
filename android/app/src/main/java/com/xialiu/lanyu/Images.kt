@@ -14,6 +14,8 @@ import coil.ImageLoaderFactory
 import coil.imageLoader
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.security.MessageDigest
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +28,12 @@ import okhttp3.Request
 import org.json.JSONObject
 
 class LanyuApp : Application(), ImageLoaderFactory {
-    val library by lazy { Library(getSharedPreferences("lanyu", MODE_PRIVATE)) }
+    val rotationLock = Mutex()
+    val library by lazy {
+        Library(getSharedPreferences("lanyu", MODE_PRIVATE)) { photo ->
+            !photo.id.startsWith("local-") || images.file(photo).isFile
+        }
+    }
     val cloud by lazy { Cloud(this) }
     val gallery by lazy { Gallery(this) }
     val images by lazy { Images(this) }
@@ -57,29 +64,48 @@ class Images(private val app: LanyuApp) {
         val dir=File(app.filesDir,"imports").apply { mkdirs() }
         val temp=File.createTempFile("import-", ".part",dir)
         try {
-            val digest=java.security.MessageDigest.getInstance("SHA-256")
-            val source=app.contentResolver.openInputStream(uri) ?: throw IOException("无法打开图片")
-            java.security.DigestInputStream(source,digest).use { input ->
-                temp.outputStream().use { output ->
-                    val buffer=ByteArray(65536)
-                    var size=0
-                    while(true) {
-                        val n=input.read(buffer)
-                        if(n<0)break
-                        size+=n
-                        require(size<=64*1024*1024) { "图片超过 64 MiB" }
-                        output.write(buffer,0,n)
-                    }
+            val source = app.contentResolver.openInputStream(uri) ?: throw IOException("无法打开图片")
+            var hash = source.use { copyImage(it, temp) }
+            var info = bounds(temp)
+            // HEIF 等平台专用编码先转为可跨端解码的 JPEG，再按实际保存的字节命名。
+            if (info.outMimeType !in setOf("image/jpeg", "image/png", "image/webp")) {
+                val bitmap = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(temp)) { decoder, image, _ ->
+                    decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                    val edge = maxOf(image.size.width, image.size.height)
+                    if (edge > 4096) decoder.setTargetSize(
+                        (image.size.width * 4096L / edge).toInt().coerceAtLeast(1),
+                        (image.size.height * 4096L / edge).toInt().coerceAtLeast(1)
+                    )
                 }
+                val digest = MessageDigest.getInstance("SHA-256")
+                try {
+                    java.security.DigestOutputStream(temp.outputStream(), digest).use {
+                        check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it))
+                    }
+                } finally { bitmap.recycle() }
+                hash = digest.digest().joinToString("") { "%02x".format(it) }
+                info = bounds(temp)
             }
-            val info=bounds(temp)
-            val id="local-"+digest.digest().joinToString("") { "%02x".format(it) }
+            val id="local-"+hash
             val url="https://local.lanyu.invalid/$id"
             val photo=Photo(id,info.outWidth,info.outHeight,url,url,"","本地图片","")
             if(!file(photo).exists() && !temp.renameTo(file(photo))) throw IOException("导入失败")
             app.library.vault.favorite(photo,true)
             photo
         } finally {temp.delete()}
+    }
+
+    // 流式校验后才替换最终文件，取消或校验失败不会把半张图片交给图库。
+    fun restore(photo: Photo, source: InputStream) {
+        val dest = file(photo)
+        dest.parentFile?.mkdirs()
+        val temp = File.createTempFile("restore-", ".part", dest.parentFile)
+        try {
+            check("local-" + copyImage(source, temp) == photo.id) { "备份原图校验失败" }
+            bounds(temp)
+            if (!dest.isFile && !temp.renameTo(dest)) throw IOException("保存备份失败")
+            Log.i("Lanyu", "原图校验并恢复完成")
+        } finally { temp.delete() }
     }
 
     private fun metadata(file: File) = File(directory, file.name + ".json")
@@ -205,11 +231,28 @@ class Images(private val app: LanyuApp) {
             currentCoroutineContext().ensureActive()
             val id = file.inputStream().use { manager.setStream(it, crop, false, flags) }
             if (id == 0) throw IOException("系统未能应用壁纸")
-            app.library.remember(photo)
+            app.library.remember(photo, screen)
             Log.i("Lanyu", "壁纸已设置 ${screen.label} ${photo.id} id=$id")
         }
         app.wallpaperTheme.refresh(screen)
     }
+}
+
+internal fun copyImage(input: InputStream, temp: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    temp.outputStream().use { output ->
+        val buffer = ByteArray(65536)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count == -1) break
+            total += count
+            require(total <= 64 * 1024 * 1024) { "图片超过 64 MiB" }
+            digest.update(buffer, 0, count)
+            output.write(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
 private fun cropRect(width: Int, height: Int, screenWidth: Int, screenHeight: Int, focus: Float): Rect {

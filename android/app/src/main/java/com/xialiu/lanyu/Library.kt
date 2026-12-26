@@ -28,8 +28,8 @@ internal fun Photo.json(): JSONObject = JSONObject()
     .put("link", link).put("heading", title).put("creator", author)
     .put("urls", JSONObject().put("thumb", thumb).put("full", full))
 
-class Library(private val prefs: SharedPreferences) {
-    val vault = Vault(prefs)
+class Library(private val prefs: SharedPreferences, available: (Photo) -> Boolean) {
+    val vault = Vault(prefs, available)
     init {
         val legacy = try {
             JSONArray(prefs.getString("favorites", "[]")).objects().mapNotNull { it.photo() }
@@ -67,7 +67,9 @@ class Library(private val prefs: SharedPreferences) {
         rotationSources = sources("rotation"),
         smart=prefs.getInt("smart",0),avoidDays=prefs.getInt("days",0),battery=prefs.getBoolean("battery",false),
         unmetered=prefs.getBoolean("wifi",false),charge=prefs.getBoolean("charge",false),offline=prefs.getBoolean("offline",false),
-        prefetch=prefs.getBoolean("prefetch",false),different=prefs.getBoolean("different",false)
+        prefetch=prefs.getBoolean("prefetch",false),different=prefs.getBoolean("different",false),
+        lockPlan=prefs.getString("lockPlan", "").orEmpty(),
+        lockMinutes=prefs.getInt("lockMinutes", 0)
     )
 
     fun save(settings: Settings, resetPage: Boolean) {
@@ -91,6 +93,8 @@ class Library(private val prefs: SharedPreferences) {
             putBoolean("offline",settings.offline)
             putBoolean("prefetch",settings.prefetch)
             putBoolean("different",settings.different)
+            putString("lockPlan", settings.lockPlan)
+            putInt("lockMinutes", settings.lockMinutes)
             putString("appearance", settings.appearance.name)
             putBoolean("followWallpaper", settings.followWallpaper)
             putBoolean("useFavorites", settings.useFavorites)
@@ -134,13 +138,23 @@ class Library(private val prefs: SharedPreferences) {
             avoidDays=plan.optInt("days").takeIf{it==7||it==30}?:0,useFavorites=plan.optBoolean("favorites"),
             followFeed=rotation.isEmpty(),rotationSources=rotation.ifEmpty {current.rotationSources})
     }
+    fun lockSettings(current: Settings): Settings? {
+        val target = current.copy(screen = Screen.Lock)
+        if (current.lockPlan.isEmpty()) return target
+        val plan = vault.entries("p:").firstOrNull { it.first == "p:" + current.lockPlan }
+        if (plan == null) {
+            Log.i("Lanyu", "锁屏方案已移除，保留锁屏壁纸")
+            return null
+        }
+        return readPlan(plan.second, target)
+    }
     fun focus(id:String)=prefs.getFloat("crop.$id",.5f)
     fun saveFocus(id:String,value:Float) = prefs.edit { putFloat("crop.$id",value.coerceIn(0f,1f)) }
 
     val recent get() = prefs.getString("recent", "").orEmpty().split(',').filter { it.isNotEmpty() }
 
-    fun remember(photo: Photo) {
-        vault.remember(photo)
+    fun remember(photo: Photo, screen: Screen) {
+        vault.remember(photo, screen)
         val history = (listOf(photo.id) + recent).distinct().take(50)
         prefs.edit { putString("recent", history.joinToString(",")) }
     }
