@@ -1,4 +1,5 @@
 //! Private, single-node store. The client uses the same ETag protocol on WebDAV.
+mod backup;
 use anyhow::{ensure, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -131,6 +132,14 @@ fn main() -> Result<()> {
     );
     let accounts = Arc::new(accounts);
     let path = env::var("LANYU_FILE").unwrap_or_else(|_| "lanyu.sqlite".into());
+    let args: Vec<_> = env::args().skip(1).collect();
+    if !args.is_empty() {
+        ensure!(
+            args.len() == 3 && args[0] == "backup" && accounts.contains_key(&args[2]),
+            "Usage: backup push|pull account"
+        );
+        return backup::run(&args[1], &args[2], &path);
+    }
     let bind = env::var("LANYU_BIND").unwrap_or_else(|_| "127.0.0.1:8787".into());
     let server = Arc::new(Server::http(&bind).map_err(|e| anyhow::anyhow!("{e}"))?);
     let mut workers = Vec::new();
