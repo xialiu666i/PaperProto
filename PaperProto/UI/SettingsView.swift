@@ -149,6 +149,7 @@ struct SettingsView: View {
                 Text("晨光、极简、日落与星空").tag(1)
                 Text("工作日与周末").tag(2)
                 Text("跟随系统深浅色").tag(3)
+                Text("按收藏偏好混搭").tag(4)
             }.onChange(of:smart){_,value in if value>0 {settings.randomSource = .online}}
             Picker("避免重复",selection:$days) {
                 Text("优先选新图").tag(0)

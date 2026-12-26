@@ -392,7 +392,10 @@ pub fn pick(s: &Settings, rotate: bool, screen: f64) -> Result<Photo> {
             .filter_map(|(_, r)| r.photo.as_ref().map(|p| p.id.clone()))
             .collect();
     }
-    if rotate && !s.smart.is_empty() && s.random_source != "favorites" {
+    if rotate
+        && matches!(s.smart.as_str(), "time" | "week" | "dark")
+        && s.random_source != "favorites"
+    {
         use chrono::{Datelike, Timelike};
         let now = chrono::Local::now();
         #[cfg(not(windows))]
@@ -425,7 +428,17 @@ pub fn pick(s: &Settings, rotate: bool, screen: f64) -> Result<Photo> {
     let favorites_only = s.random_source == "favorites";
     if !favorites_only {
         // 后台每次打乱选中的源，找到新候选就停止，避免一次轮换唤醒六个请求和解码器。
-        fastrand::shuffle(&mut ids);
+        if rotate && s.smart == "preference" {
+            let mut tickets: Vec<_> = ids
+                .iter()
+                .flat_map(|id| std::iter::repeat_n(*id, vault.votes(id)))
+                .collect();
+            fastrand::shuffle(&mut tickets);
+            ids.sort_by_key(|id| tickets.iter().position(|ticket| ticket == id));
+            log("按收藏偏好排列轮换图库");
+        } else {
+            fastrand::shuffle(&mut ids);
+        }
         let mut repeats = vec![];
         for id in &ids {
             let result = page(id, &filter, format, 1, true, screen);

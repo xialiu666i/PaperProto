@@ -642,6 +642,8 @@ impl Ui {
         ];
         choices.push("轮换指定收藏夹…".into());
         choices.push("保存当前方案…".into());
+        choices.push(option(s.smart == "preference", "按收藏偏好混搭"));
+        let plan_start = choices.len();
         let vault = vault::load()?;
         let plans = vault.rows("p:", true);
         choices.extend(plans.iter().map(|(key, _)| format!("方案 · {}", &key[2..])));
@@ -651,8 +653,14 @@ impl Ui {
         if i == 12 {
             return self.ask(Field::Plan, "");
         }
-        if i > 12 {
-            let (key, row) = plans[i - 13];
+        if i == 13 {
+            return self.save(|s| {
+                s.smart = "preference".into();
+                s.random_source = "online".into();
+            });
+        }
+        if i >= plan_start {
+            let (key, row) = plans[i - plan_start];
             match menu(self.hwnd, &["应用到本机".into(), "删除方案".into()], None) {
                 Some(0) => {
                     let mut current = self.settings.clone();

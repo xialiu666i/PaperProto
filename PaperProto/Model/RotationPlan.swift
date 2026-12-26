@@ -36,7 +36,7 @@ struct RotationPlan: Codable {
 
     @MainActor func apply(_ settings:SettingsStore) throws {
         let feed=Self.decode(sources)
-        guard !feed.isEmpty, (0...3).contains(mode), [0,7,30].contains(days), (0...99999).contains(edge) else {
+        guard !feed.isEmpty, (0...4).contains(mode), [0,7,30].contains(days), (0...99999).contains(edge) else {
             throw URLError(.cannotDecodeContentData)
         }
         // 只恢复可分享的选图条件，保留本机比例和定时触发方式。

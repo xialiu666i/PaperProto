@@ -75,7 +75,14 @@ private suspend fun LanyuApp.rotateOne(settings: Settings, exclude: String? = nu
     val choices=pool.filterNot { it.id == exclude || it.id in skipped || library.vault.active("b:"+it.id) }
     if (choices.isEmpty()) return false
     // 先尝试未用过的壁纸。收藏很少时从最久未使用的开始，防止用尽后停止轮换。
-    val ordered = choices.sortedBy { photo ->
+    val ranked = if (settings.smart == 4 && !settings.useFavorites) {
+        // 每个图源先保留一票，再按未屏蔽的在线收藏追加至多四票，优先级低于近期去重。
+        val votes = library.favorites.filterNot { it.id.startsWith("local-") || library.vault.active("b:" + it.id) }
+        val weights = votes.groupingBy { it.source }.eachCount()
+        choices.flatMap { photo -> List(1 + minOf(4, weights[photo.source] ?: 0)) { photo } }
+            .shuffled().distinctBy { it.id }
+    } else choices
+    val ordered = ranked.sortedBy { photo ->
         val index = recent.indexOf(photo.id)
         if (index < 0) 0 else recent.size - index
     }

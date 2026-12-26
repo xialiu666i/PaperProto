@@ -8,9 +8,22 @@ enum RandomPicker {
         let cutoff=Int64(Date().timeIntervalSince1970*1000)-Int64(days)*86_400_000
         let skipped=Set(recent.filter{$0.at>cutoff}.compactMap{$0.photo?.id})
         let previous=Set(recent.prefix(50).compactMap{$0.photo?.id})
+        let personalize = rotation && !useFavorites && UserDefaults.standard.integer(forKey: "rotation.mode") == 4
+        let weights: [GallerySource: Int] = await MainActor.run {
+            guard personalize else { return [:] }
+            let library = LibraryStore.shared
+            return library.favorites.reduce(into: [:]) { totals, photo in
+                guard !photo.id.hasPrefix("local-"), !library.blocked(photo) else { return }
+                totals[photo.source] = min(5, totals[photo.source, default: 1] + 1)
+            }
+        }
         func choose(_ list:[PaperPhoto])->PaperPhoto? {
             let eligible=list.filter{!skipped.contains($0.id)}
-            return eligible.filter{!previous.contains($0.id)}.randomElement() ?? eligible.randomElement()
+            let fresh = eligible.filter { !previous.contains($0.id) }
+            let pool = fresh.isEmpty ? eligible : fresh
+            guard personalize else { return pool.randomElement() }
+            // 仅给可用候选加权，单个图库最多占五份，已勾选的新图库也始终有机会。
+            return pool.flatMap { Array(repeating: $0, count: weights[$0.source, default: 1]) }.randomElement()
         }
         if !useFavorites {
             do {

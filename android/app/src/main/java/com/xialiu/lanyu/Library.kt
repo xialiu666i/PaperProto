@@ -134,7 +134,7 @@ class Library(private val prefs: SharedPreferences, available: (Photo) -> Boolea
         return current.copy(filter=current.filter.copy(sources=feed,highRes=plan.optBoolean("hd"),
             topic=Topic.entries.firstOrNull{it.name.equals(plan.text("topic"),true)}?:Topic.All,
             keyword=plan.text("keyword"),color=plan.text("color").takeIf{it.matches(Regex("[0-9a-f]{6}"))}.orEmpty(),
-            edge=plan.optInt("edge").coerceIn(0,99999)),smart=plan.optInt("mode").coerceIn(0,3),
+            edge=plan.optInt("edge").coerceIn(0,99999)),smart=plan.optInt("mode").coerceIn(0,4),
             avoidDays=plan.optInt("days").takeIf{it==7||it==30}?:0,useFavorites=plan.optBoolean("favorites"),
             followFeed=rotation.isEmpty(),rotationSources=rotation.ifEmpty {current.rotationSources})
     }

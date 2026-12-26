@@ -106,6 +106,22 @@ impl Vault {
     pub fn blocked(&self, p: &Photo) -> bool {
         self.active(&format!("b:{}", p.id))
     }
+    // 每个选中的图库至少一票，前四张未屏蔽的在线收藏各加一票，本地导入不算摄影图库。
+    pub fn votes(&self, source: &str) -> usize {
+        1 + self
+            .doc
+            .records
+            .iter()
+            .filter(|(key, row)| {
+                key.starts_with("f:")
+                    && row.on
+                    && row.photo.as_ref().is_some_and(|p| {
+                        !p.id.starts_with("local-") && p.source() == source && !self.blocked(p)
+                    })
+            })
+            .take(4)
+            .count()
+    }
     pub fn pool(&self) -> Vec<Photo> {
         let groups: Vec<_> = self
             .groups()
@@ -258,7 +274,7 @@ pub fn import(path: &Path) -> Result<Photo> {
     Ok(p)
 }
 
-const MODES: [&str; 4] = ["", "time", "week", "dark"];
+const MODES: [&str; 5] = ["", "time", "week", "dark", "preference"];
 pub fn plan(s: &Settings) -> String {
     let f = &s.gallery;
     serde_json::json!({
@@ -315,6 +331,23 @@ fn plan_does_not_replace_local_screen_or_timer() {
     assert_eq!(s.smart, "week");
     assert_eq!(s.auto_change.interval_minutes, 360);
     assert_eq!(s.feed_orientation, "ultrawide");
+}
+#[test]
+fn preference_keeps_new_sources_and_caps_favorites() {
+    let mut v = Vault::default();
+    for i in 0..7 {
+        let p = Photo {
+            id: format!("wh-{i}"),
+            ..Default::default()
+        };
+        v.mark(format!("f:{}", p.id), true, Some(&p), "");
+    }
+    assert_eq!(v.votes("wallhaven"), 5);
+    for i in 0..5 {
+        v.mark(format!("b:wh-{i}"), true, None, "");
+    }
+    assert_eq!(v.votes("wallhaven"), 3);
+    assert_eq!(v.votes("eso"), 1);
 }
 #[test]
 fn offline_changes_merge_and_deletions_survive() {
