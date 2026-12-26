@@ -15,6 +15,37 @@ enum SmartCrop {
         return min(1,max(0,(center-visible/2)/(1-visible)))
     }
 
+    // 保留前景在原画布中的位置，预览沿用底图的裁切变换。缩小后再分割，限制峰值内存。
+    static func foreground(_ photo: PaperPhoto) async throws -> UIImage {
+        guard let url = photo.fullURL else { throw URLError(.badURL) }
+        let data = try await ImageLoader.shared.downloadData(for: url)
+        return try await Task.detached(priority: .userInitiated) {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 2048
+            ]
+            guard let input = CGImageSourceCreateWithData(data as CFData, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(input, 0, options as CFDictionary) else {
+                throw URLError(.cannotDecodeContentData)
+            }
+            let handler = VNImageRequestHandler(cgImage: image, options: [:])
+            let request = VNGenerateForegroundInstanceMaskRequest()
+            try handler.perform([request])
+            guard let observation = request.results?.first, !observation.allInstances.isEmpty else {
+                throw URLError(.resourceUnavailable)
+            }
+            let pixels = try observation.generateMaskedImage(
+                ofInstances: observation.allInstances, from: handler, croppedToInstancesExtent: false)
+            let layer = CIImage(cvPixelBuffer: pixels)
+            guard let cgImage = CIContext().createCGImage(layer, from: layer.extent) else {
+                throw URLError(.cannotDecodeContentData)
+            }
+            print("[岚屿] 已生成锁屏预览前景")
+            return UIImage(cgImage: cgImage)
+        }.value
+    }
+
     static func render(_ source:Data, size:CGSize, focus:Double) async throws -> Data {
         try await Task.detached(priority:.userInitiated) {
             let options:[CFString:Any]=[

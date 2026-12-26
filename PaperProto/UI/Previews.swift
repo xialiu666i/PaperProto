@@ -33,12 +33,15 @@ struct LockScreenPreview<Controls: View>: View {
 
                 Spacer(minLength: 0)
 
-                HStack(spacing: 10) {
-                    shortcut("flashlight.off.fill", size: buttonSize)
-                    controls()
-                    shortcut("camera.fill", size: buttonSize)
+                ZStack(alignment: .bottom) {
+                    controls().frame(width: min(250, width * 0.64))
+                    HStack {
+                        shortcut("flashlight.off.fill", size: buttonSize)
+                        Spacer()
+                        shortcut("camera.fill", size: buttonSize)
+                    }.allowsHitTesting(false)
                 }
-                .padding(.horizontal, width * 0.085)
+                .padding(.horizontal, width * 0.045)
                 .padding(.bottom, max(16, width * 0.135 - proxy.safeAreaInsets.bottom))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

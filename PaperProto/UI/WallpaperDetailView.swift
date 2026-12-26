@@ -21,6 +21,10 @@ struct WallpaperDetailView: View {
     @State private var mode: PreviewMode
     @State private var focusing=false
     @State private var focus:Double = 0.5
+    @State private var dragStart: Double?
+    @State private var foreground: UIImage?
+    @State private var segmenting = false
+    @State private var previewError: String?
     @State private var controlsHidden = false
     @State private var activeSheet: ActiveSheet?
     @State private var saveState: WallpaperSaveState = .idle
@@ -63,15 +67,14 @@ struct WallpaperDetailView: View {
         ZStack {
             Lanyu.canvas.ignoresSafeArea()
 
-            // 三种模式共享一次加载，锁屏和桌面用同一居中裁剪，切换时壁纸不会闪烁。
+            // 锁屏前景和壁纸沿用同一焦点，拖动构图时保持对齐。
             GeometryReader { proxy in
                 RemoteImage(url: photo.fullURL ?? photo.previewURL,
                             contentMode: mode == .original ? .fit : .fill, onLoaded: recordCached) {
                     Color(hex: photo.color) ?? Color(white: 0.08)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
-                .offset(x:mode == .original ? 0 : (0.5-focus)*max(0,proxy.size.height*photo.aspectRatio-proxy.size.width),
-                        y:mode == .original ? 0 : (0.5-focus)*max(0,proxy.size.width/photo.aspectRatio-proxy.size.height))
+                .offset(mode == .original ? .zero : previewOffset(proxy.size))
                 .frame(width:proxy.size.width,height:proxy.size.height)
                 .clipped()
                 .overlay {
@@ -85,13 +88,13 @@ struct WallpaperDetailView: View {
             .ignoresSafeArea()
 
             if mode != .original {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { controlsHidden.toggle() }
-                } label: {
+                GeometryReader { proxy in
                     Color.clear.contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(controlsHidden ? "显示预览切换栏" : "隐藏预览切换栏")
+                        .onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { controlsHidden.toggle() } }
+                        .gesture(panWallpaper(size: proxy.size))
+                        .accessibilityLabel(controlsHidden ? "显示预览切换栏" : "隐藏预览切换栏")
+                        .accessibilityAddTraits(.isButton)
+                }.ignoresSafeArea()
             }
 
             switch mode {
@@ -104,6 +107,24 @@ struct WallpaperDetailView: View {
                 .padding(.horizontal, 16)
             case .lock:
                 LockScreenPreview { previewControls }
+                    .overlay {
+                        if let foreground {
+                            GeometryReader { proxy in
+                                Image(uiImage: foreground).resizable().scaledToFill()
+                                    .frame(width: proxy.size.width, height: proxy.size.height)
+                                    .offset(previewOffset(proxy.size))
+                                    .frame(width: proxy.size.width, height: proxy.size.height)
+                                    .clipped()
+                            }
+                            .ignoresSafeArea()
+                            // 只遮挡时钟下沿，保留日期、时间主体和系统按钮的可读性。
+                            .mask(LinearGradient(stops: [
+                                .init(color: .clear, location: 0.16), .init(color: .black, location: 0.21),
+                                .init(color: .black, location: 0.32), .init(color: .clear, location: 0.42)
+                            ], startPoint: .top, endPoint: .bottom))
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
             case .home:
                 HomeScreenPreview(controlsHidden: controlsHidden) { previewControls }
             }
@@ -172,29 +193,76 @@ struct WallpaperDetailView: View {
 
     // MARK: - 壁纸内容
 
+    private func previewOffset(_ size: CGSize) -> CGSize {
+        CGSize(width: (0.5 - focus) * max(0, size.height * photo.aspectRatio - size.width),
+               height: (0.5 - focus) * max(0, size.width / photo.aspectRatio - size.height))
+    }
+
+    private func panWallpaper(size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 5)
+            .onChanged { value in
+                let x = size.height * photo.aspectRatio - size.width
+                let y = size.width / photo.aspectRatio - size.height
+                guard max(x, y) > 1 else { return }
+                let start = dragStart ?? focus
+                dragStart = start
+                let travel = x > y ? value.translation.width : value.translation.height
+                focus = min(1, max(0, start - travel / max(x, y)))
+            }
+            .onEnded { _ in
+                dragStart = nil
+                UserDefaults.standard.set(focus, forKey: "crop." + photo.id)
+            }
+    }
+
+    private func toggleDepth() {
+        previewError = nil
+        if foreground != nil { foreground = nil; return }
+        segmenting = true
+        Task {
+            defer { segmenting = false }
+            do { foreground = try await SmartCrop.foreground(photo) }
+            catch {
+                previewError = "未识别到独立前景"
+                print("[岚屿] 锁屏前景分割失败 \((error as NSError).code)")
+            }
+        }
+    }
+
     private var previewControls: some View {
-        VStack {
-            HStack {
+        VStack(spacing: 8) {
+            if let previewError { Text(previewError).font(.caption).foregroundStyle(.white) }
+            HStack(spacing: 6) {
                 Button {
+                    previewError = nil
                     focusing=true
                     Task {
                         defer {focusing=false}
                         do {
                             focus=try await SmartCrop.focus(photo,size:displayPixels())
                             UserDefaults.standard.set(focus,forKey:"crop."+photo.id)
-                        } catch {saveError="无法识别主体，请手动拖动"}
+                        } catch {previewError="无法识别主体，请手动拖动"}
                     }
                 } label: {
                     if focusing { ProgressView() }
                     else { Image(systemName:"viewfinder").padding(10).background(.ultraThinMaterial,in:Circle()) }
                 }.disabled(focusing).accessibilityLabel("识别主体")
-            Slider(value:$focus,in:0...1,onEditingChanged:{ editing in
-                if !editing {UserDefaults.standard.set(focus,forKey:"crop."+photo.id)}
-            }).frame(width:200).padding(.horizontal).background(.ultraThinMaterial,in:Capsule())
-                .accessibilityLabel("预览裁剪位置")
+                Slider(value: $focus, in: 0...1, onEditingChanged: { editing in
+                    if !editing { UserDefaults.standard.set(focus, forKey: "crop." + photo.id) }
+                }).padding(.horizontal, 10).background(.ultraThinMaterial, in: Capsule())
+                    .accessibilityLabel("预览裁剪位置")
             }
-            Button("保存裁剪版") {Task {await saveToPhotos(saveCrop:true)}}
-                .font(.caption.bold()).padding(8).background(.ultraThinMaterial,in:Capsule())
+            HStack(spacing: 8) {
+                if mode == .lock {
+                    Button(action: toggleDepth) {
+                        if segmenting { ProgressView() }
+                        else { Text(foreground == nil ? "景深预览" : "关闭景深") }
+                    }.disabled(segmenting)
+                }
+                Button("保存裁剪版") { Task { await saveToPhotos(saveCrop: true) } }
+            }
+            .font(.caption.bold()).buttonStyle(.bordered).tint(.white)
+            .padding(3).glassEffect(.clear.tint(.black.opacity(0.4)), in: Capsule())
             modePicker
         }
             .opacity(controlsHidden ? 0 : 1)
