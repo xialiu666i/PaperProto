@@ -360,6 +360,11 @@ fn prepare_desktop(photo: &Photo, file: &Path, s: &Settings) -> Result<PathBuf> 
 
 pub fn rotate(automatic: bool) -> Result<()> {
     let _single = lock("rotation.lock")?;
+    if crate::cloud::config().is_ok_and(|cfg| cfg.auto) {
+        if let Err(e) = crate::cloud::sync() {
+            log(&format!("轮换前同步失败，使用本机库：{e}"));
+        }
+    }
     let s = settings()?;
     if automatic && s.delay(chrono::Utc::now().timestamp()) != Some(std::time::Duration::ZERO) {
         return Ok(());
@@ -394,7 +399,22 @@ pub fn rotate(automatic: bool) -> Result<()> {
             && old.avoid_days == s.avoid_days
             && old.last_change_at == s.last_change_at
     };
+    let library = crate::vault::load()?;
+    let incoming = library
+        .rows(&format!("q:{}:", library.device), true)
+        .into_iter()
+        .rev()
+        .find_map(|(k, r)| {
+            r.photo
+                .as_ref()
+                .filter(|p| {
+                    !library.blocked(p)
+                        && p.matches(&s.rotation_filter(), &s.auto_change.orientation, screen)
+                })
+                .map(|p| (k, p))
+        });
     let photo = match queued {
+        _ if incoming.is_some() => incoming.unwrap().1.clone(),
         Some((old, p))
             if s.prefetch
                 && valid(&old)
@@ -406,6 +426,9 @@ pub fn rotate(automatic: bool) -> Result<()> {
         _ => gallery::pick(&s, true, screen)?,
     };
     set_photo(&photo, Some((&s, automatic)))?;
+    if let Some((key, _)) = incoming {
+        crate::vault::edit(|v| v.mark(key.to_string(), false, None, "done"))?;
+    }
     if s.prefetch && s.auto_change.enabled {
         let next_settings = settings()?;
         if let Ok(next) = gallery::pick(&next_settings, true, screen) {

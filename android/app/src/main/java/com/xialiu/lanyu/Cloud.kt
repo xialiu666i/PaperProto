@@ -13,6 +13,7 @@ import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import org.json.JSONObject
 import java.io.IOException
 import java.security.KeyStore
@@ -29,6 +30,8 @@ class Cloud(private val app: LanyuApp) {
     val user get() = prefs.getString("user","").orEmpty()
     val name get() = prefs.getString("name", android.os.Build.MODEL).orEmpty()
     val automatic get() = prefs.getBoolean("auto",false)
+    val backup get()=prefs.getBoolean("images",false)
+    val receive get()=prefs.getBoolean("receive",false)
     val last get() = prefs.getLong("last",0L)
     private fun key(): SecretKey {
         val store=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -40,7 +43,7 @@ class Cloud(private val app: LanyuApp) {
         return gen.generateKey()
     }
 
-    fun configure(url:String, account:String, password:String, label:String, auto:Boolean) {
+    fun configure(url:String, account:String, password:String, label:String, auto:Boolean, images:Boolean,remote:Boolean) {
         val base=url.trim().trimEnd('/')
         val uri=java.net.URI(base)
         require(uri.scheme=="https" && uri.host!=null && uri.userInfo==null && uri.rawQuery==null && uri.rawFragment==null) { "请填写 HTTPS 目录地址" }
@@ -56,6 +59,8 @@ class Cloud(private val app: LanyuApp) {
             putString("user",account)
             putString("name",label.ifBlank { android.os.Build.MODEL })
             putBoolean("auto",auto)
+            putBoolean("images",images)
+            putBoolean("receive",remote)
             if(sealed!=null) putString("secret",sealed)
         }
     }
@@ -74,6 +79,7 @@ class Cloud(private val app: LanyuApp) {
             val req=Request.Builder().url("$base/lanyu-v1.json").header("Authorization",auth).build()
             vault.mark("d:"+vault.device,true,vault.photos("h:"+vault.device+":").firstOrNull(),name)
             repeat(3) {
+                var remote=JSONObject()
                 val tag=client.newCall(req).execute().use { res ->
                     when(res.code) {
                         404 -> null
@@ -82,17 +88,53 @@ class Cloud(private val app: LanyuApp) {
                             val body=res.body ?: throw IOException("空响应")
                             if(body.source().request(16L*1024*1024+1)) throw IOException("同步库过大")
                             check(address==base && account==user)
-                            vault.merge(JSONObject(body.string()))
+                            val doc=JSONObject(body.string())
+                            remote=doc.getJSONObject("records")
+                            vault.merge(doc)
                             etag
                         }
                         else -> throw IOException("读取失败 HTTP ${res.code}")
                     }
                 }
+                val doc=vault.snapshot()
+                val rows=doc.getJSONObject("records")
+                val done=mutableSetOf<String>()
+                val known=remote.keys().asSequence().mapNotNull {remote.getJSONObject(it).optJSONObject("photo")?.text("id")}.toSet()
+                for(k in rows.keys().asSequence().toList()) {
+                    val photo=rows.getJSONObject(k).optJSONObject("photo")?.photo() ?: continue
+                    if(!photo.id.matches(Regex("local-[0-9a-f]{64}")))continue
+                    if (!backup) {
+                        if (remote.has(k)) rows.put(k,remote.get(k)) else rows.remove(k)
+                        continue
+                    }
+                    if(!done.add(photo.id))continue
+                    val file=app.images.file(photo)
+                    val hash=photo.id.removePrefix("local-")
+                    val resource=req.newBuilder().url("$base/image-$hash.jpg")
+                    if(file.isFile && photo.id !in known) {
+                        val putImage=resource.header("If-None-Match","*").put(file.asRequestBody()).build()
+                        client.newCall(putImage).execute().use {check(it.isSuccessful || it.code==412){"原图备份失败"}}
+                    } else if(!file.isFile && photo.id in known) {
+                        client.newCall(resource.get().build()).execute().use {
+                            val body=it.body ?: throw IOException("找不到备份文件")
+                            check(it.isSuccessful && !body.source().request(64L*1024*1024+1)){"无法下载原图"}
+                            val bytes=body.bytes()
+                            val actual=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {b->"%02x".format(b)}
+                            check(actual==hash){"备份原图校验失败"}
+                            file.parentFile?.mkdirs()
+                            val temp=java.io.File(file.parentFile,hash+".part")
+                            temp.writeBytes(bytes)
+                            check(temp.renameTo(file)){"保存备份失败"}
+                        }
+                    }
+                }
+                check(address==base && user==account)
                 val put=req.newBuilder().header(if(tag==null) "If-None-Match" else "If-Match",tag?:"*")
-                    .put(vault.snapshot(false).toString().toRequestBody("application/json".toMediaType())).build()
+                    .put(doc.toString().toRequestBody("application/json".toMediaType())).build()
                 client.newCall(put).execute().use { res ->
                     if(res.isSuccessful) {
                         prefs.edit { putLong("last",System.currentTimeMillis()) }
+                        if(receive) receiveCommands()
                         return@withLock
                     }
                     if(res.code!=412) throw IOException("写入失败 HTTP ${res.code}")
@@ -100,6 +142,24 @@ class Cloud(private val app: LanyuApp) {
                 }
             }
             throw IOException("多台设备正在修改，请稍后再试")
+        }
+    }
+
+    private suspend fun receiveCommands() {
+        for((key,row) in vault.entries("c:"+vault.device+":").asReversed().take(8)) {
+            if(System.currentTimeMillis()-row.getLong("at")<86_400_000) {
+                val settings=app.library.settings()
+                when(row.text("text")) {
+                    "next" -> if(!app.rotate(settings))continue
+                    "previous" -> app.images.apply(vault.photos("h:"+vault.device+":").getOrNull(1)?:continue,settings.screen)
+                    "set" -> {
+                        val photo=row.optJSONObject("photo")?.photo()?:continue
+                        if(!vault.active("b:"+photo.id))app.images.apply(photo,settings.screen)
+                    }
+                    else->continue
+                }
+            }
+            vault.mark(key,false,text="done")
         }
     }
 }

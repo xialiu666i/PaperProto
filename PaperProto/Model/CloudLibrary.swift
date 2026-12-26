@@ -1,5 +1,6 @@
 import UIKit
 import Security
+import CryptoKit
 
 private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -21,11 +22,12 @@ final class CloudLibrary: ObservableObject {
     var account: String { defaults.string(forKey:"cloud.account") ?? "" }
     var name: String { defaults.string(forKey:"cloud.name") ?? "iPhone" }
     var automatic: Bool { defaults.bool(forKey:"cloud.auto") }
+    var images: Bool {defaults.bool(forKey:"cloud.images")}
     var last: Date? { defaults.object(forKey:"cloud.last") as? Date }
     private var pending: Task<Void,Never>?
     private var again = false
 
-    func configure(address: String, user: String, password: String, label: String, auto: Bool) throws {
+    func configure(address: String, user: String, password: String, label: String, auto: Bool, backup:Bool) throws {
         guard let url = URL(string:address), url.scheme == "https", url.host != nil,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
               !user.isEmpty, !user.contains(":"), !password.isEmpty || (server == address && user == account) else {
@@ -42,12 +44,13 @@ final class CloudLibrary: ObservableObject {
         defaults.set(user,forKey:"cloud.account")
         defaults.set(label.isEmpty ? "iPhone" : label,forKey:"cloud.name")
         defaults.set(auto,forKey:"cloud.auto")
+        defaults.set(backup,forKey:"cloud.images")
     }
 
     func disconnect() {
         pending?.cancel()
         SecItemDelete(key as CFDictionary)
-        for key in ["server","account","auto","last","name"] { defaults.removeObject(forKey:"cloud."+key) }
+        for key in ["server","account","auto","last","name","images"] { defaults.removeObject(forKey:"cloud."+key) }
         server = ""
         status = ""
     }
@@ -60,6 +63,14 @@ final class CloudLibrary: ObservableObject {
             try? await Task.sleep(for:.milliseconds(1200))
             if !Task.isCancelled { await sync() }
         }
+    }
+
+    func send(_ key:String,action:String,photo: PaperPhoto? = nil) {
+        guard !server.isEmpty else {status="请先连接同步服务";return}
+        guard images || photo?.id.hasPrefix("local-") != true else {status="请先开启本地原图同步";return}
+        let type=action=="queue" ? "q":"c"
+        LibraryStore.shared.mark("\(type):\(key.dropFirst(2)):\(UUID())",true,photo,text:action)
+        if busy {again=true} else {Task {await sync()}}
     }
 
     func sync() async {
@@ -85,6 +96,7 @@ final class CloudLibrary: ObservableObject {
                 let (data, response) = try await session.data(for:get)
                 guard let http=response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
                 var put=get
+                var remote=LibraryDocument()
                 if http.statusCode == 404 {
                     put.setValue("*",forHTTPHeaderField:"If-None-Match")
                 } else {
@@ -92,11 +104,42 @@ final class CloudLibrary: ObservableObject {
                         status="读取失败 HTTP \(http.statusCode)，请检查目录和 ETag"
                         return
                     }
-                    try library.merge(JSONDecoder().decode(LibraryDocument.self,from:data))
+                    remote=try JSONDecoder().decode(LibraryDocument.self,from:data)
+                    try library.merge(remote)
                     put.setValue(tag,forHTTPHeaderField:"If-Match")
                 }
                 var doc=library.document
-                doc.records=doc.records.filter { $0.value.photo?.id.hasPrefix("local-") != true }
+                let known=Set(remote.records.values.compactMap { $0.photo?.id })
+                var done=Set<String>()
+                for (key,row) in doc.records {
+                    guard let photo=row.photo,photo.id.hasPrefix("local-"),let file=photo.fullURL,file.isFileURL else {continue}
+                    if !images {
+                        doc.records[key]=remote.records[key]
+                        continue
+                    }
+                    if !done.insert(photo.id).inserted {continue}
+                    let hash=String(photo.id.dropFirst(6))
+                    var request=get
+                    request.url=base.appending(path:"image-\(hash).jpg")
+                    if FileManager.default.fileExists(atPath:file.path) {
+                        if known.contains(photo.id) {continue}
+                        request.httpMethod="PUT"
+                        request.setValue("*",forHTTPHeaderField:"If-None-Match")
+                        let (_,result)=try await session.upload(for:request,fromFile:file)
+                        let code=(result as? HTTPURLResponse)?.statusCode ?? 0
+                        guard (200..<300).contains(code) || code==412 else {throw URLError(.cannotWriteToFile)}
+                    } else if known.contains(photo.id) {
+                        let (temp,result)=try await session.download(for:request)
+                        guard (result as? HTTPURLResponse)?.statusCode==200,
+                              (try temp.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? Int.max)<=64<<20 else {throw URLError(.badServerResponse)}
+                        let valid=try await Task.detached {
+                            SHA256.hash(data:try Data(contentsOf:temp,options:.mappedIfSafe)).map { String(format:"%02x",$0) }.joined()==hash
+                        }.value
+                        guard valid else {throw URLError(.cannotDecodeContentData)}
+                        try FileManager.default.createDirectory(at:file.deletingLastPathComponent(),withIntermediateDirectories:true)
+                        try FileManager.default.moveItem(at:temp,to:file)
+                    }
+                }
                 put.httpMethod="PUT"
                 put.setValue("application/json",forHTTPHeaderField:"Content-Type")
                 put.httpBody=try JSONEncoder().encode(doc)

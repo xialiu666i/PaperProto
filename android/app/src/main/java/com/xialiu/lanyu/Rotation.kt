@@ -46,6 +46,14 @@ suspend fun LanyuApp.rotate(settings: Settings): Boolean {
     val cutoff=System.currentTimeMillis()-settings.avoidDays*86_400_000L
     val skipped=library.vault.entries("h:").filter { it.second.getLong("at")>cutoff }
         .mapNotNull {it.second.optJSONObject("photo")?.text("id")}.toSet()
+    val queued=library.vault.entries("q:"+library.vault.device+":").asReversed().firstNotNullOfOrNull { (key,row)->
+        row.optJSONObject("photo")?.photo()?.takeIf {filter.matches(it) && !library.vault.active("b:"+it.id)}?.let {key to it}
+    }
+    if(queued!=null) {
+        images.apply(queued.second,settings.screen)
+        library.vault.mark(queued.first,false,text="done")
+        return true
+    }
     val pool=try {
         candidates(filter,settings.useFavorites)
     } catch (e:IOException) {
@@ -87,6 +95,10 @@ class RotationWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val settings = app.library.settings()
         if (!settings.automatic) return Result.success()
         return try {
+            if(app.cloud.automatic) {
+                try { app.cloud.sync() }
+                catch(e:Exception){ currentCoroutineContext().ensureActive();Log.w("Lanyu","轮换前同步失败，使用本机库") }
+            }
             if (!app.rotate(settings)) Log.i("Lanyu", "轮换没有符合条件的图片，等待下一周期")
             Result.success()
         } catch (e: Exception) {

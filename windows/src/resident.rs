@@ -39,6 +39,7 @@ const REFRESH_ICONS: u32 = WM_APP + 10;
 pub const READY: u32 = WM_APP + 11;
 pub const IPC_ROTATE_STARTED: u32 = WM_APP + 12;
 pub const SHOW_CURRENT: u32 = WM_APP + 14;
+pub const PREVIOUS: u32 = WM_APP + 15;
 
 pub fn post(hwnd: HWND, msg: u32, value: usize) {
     if !hwnd.is_null() {
@@ -231,6 +232,13 @@ unsafe fn register_keys(hwnd: HWND, enabled: bool) {
         }
     }
 }
+unsafe fn sync_timer(hwnd: HWND) {
+    KillTimer(hwnd, 3);
+    // 默认没有轮询。开启设备遥控后只定时唤起独立短任务，托盘无需常驻网络客户端。
+    if crate::cloud::config().is_ok_and(|c| c.receive) {
+        SetTimer(hwnd, 3, 30_000, None);
+    }
+}
 fn previous() {
     if let Err(e) = env::current_exe().and_then(|exe| Command::new(exe).arg("--previous").spawn()) {
         log(&format!("恢复上一张失败：{e}"));
@@ -282,6 +290,7 @@ pub fn run(background: bool) -> Result<()> {
         };
         scheduler.schedule();
         register_keys(hwnd, keys);
+        sync_timer(hwnd);
         if background && login {
             scheduler.start(true);
         }
@@ -326,8 +335,17 @@ pub fn run(background: bool) -> Result<()> {
                         log("托盘图标暂时不可用");
                     }
                 }
+                WM_TIMER if msg.wParam == 3 => {
+                    if let Ok(exe) = env::current_exe() {
+                        if let Err(e) = Command::new(exe).arg("--sync").spawn() {
+                            log(&format!("启动同步失败：{e}"));
+                        }
+                    }
+                }
+                PREVIOUS => previous(),
                 OPEN => open_ui(),
                 RELOAD => {
+                    sync_timer(hwnd);
                     if let Ok(s) = data::settings() {
                         register_keys(hwnd, s.hotkeys);
                     }
@@ -438,6 +456,16 @@ pub fn apply_selected(photo: &data::Photo) -> Result<()> {
 pub fn start() -> Result<()> {
     let args: Vec<String> = env::args().collect();
     let mode = args.get(1).map(String::as_str).unwrap_or("");
+    if mode == "--sync" {
+        let Some(_sync) = instance(w!("Local\\Lanyu.Sync"))? else {
+            return Ok(());
+        };
+        if crate::cloud::config()?.receive {
+            crate::cloud::sync()?;
+            tell_ui(UPDATED, 0);
+        }
+        return Ok(());
+    }
     if mode == "--previous" {
         let state = crate::vault::load()?;
         let history = state.photos(&format!("h:{}:", state.device), true);

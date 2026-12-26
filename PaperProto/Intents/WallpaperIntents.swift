@@ -39,12 +39,23 @@ struct RandomWallpaperIntent: AppIntent {
              useFavorites: SettingsStore.shared.randomSource == .favorites)
         }
 
-        let photo = try await RandomPicker.pick(filter: options.filter, useFavorites: options.useFavorites, rotation:true)
+        if await CloudLibrary.shared.automatic { await CloudLibrary.shared.sync() }
+        let queued = await MainActor.run {
+            let library=LibraryStore.shared
+            return library.rows("q:"+library.device+":").reversed().first { row in
+                guard let p=row.value.photo else {return false}
+                return !library.blocked(p) && options.filter.matches(p)
+            }
+        }
+        let photo:PaperPhoto?
+        if let queued {photo=queued.value.photo}
+        else {photo=try await RandomPicker.pick(filter:options.filter,useFavorites:options.useFavorites,rotation:true)}
         guard let photo, let url = photo.fullURL ?? photo.previewURL else {
             throw options.useFavorites ? WallpaperIntentError.emptyFavorites : WallpaperIntentError.noWallpaper
         }
 
         let data = try await ImageLoader.shared.downloadData(for: url)
+        if let queued {await LibraryStore.shared.mark(queued.key,false,text:"done")}
         await LibraryStore.shared.remember(photo,output:true)
         let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension
         let file = IntentFile(data: data, filename: "岚屿-\(photo.id).\(ext)", type: UTType(filenameExtension: ext) ?? .image)

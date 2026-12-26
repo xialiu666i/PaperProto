@@ -8,6 +8,8 @@ struct CloudSettings: View {
     @State private var name = ""
     @State private var password = ""
     @State private var auto = false
+    @State private var backup = false
+    @EnvironmentObject private var library: LibraryStore
     @State private var error = ""
 
     var body: some View {
@@ -18,11 +20,12 @@ struct CloudSettings: View {
                 SecureField(cloud.server.isEmpty ? "应用密码" : "留空沿用已保存的密码",text:$password)
                 TextField("本机名称",text:$name)
                 Toggle("自动同步",isOn:$auto)
+                Toggle("同步本地原图",isOn:$backup)
             }.textInputAutocapitalization(.never).autocorrectionDisabled()
             Section {
                 Button("保存并同步") {
                     do {
-                        try cloud.configure(address:address,user:user,password:password,label:name,auto:auto)
+                        try cloud.configure(address:address,user:user,password:password,label:name,auto:auto,backup:backup)
                         error = ""
                         password = ""
                         Task { await cloud.sync() }
@@ -44,6 +47,21 @@ struct CloudSettings: View {
             } footer: {
                 Text("首次连接会合并收藏、分组、屏蔽与历史。屏幕比例和自动化由本机管理。")
             }.disabled(cloud.busy)
+            if !cloud.server.isEmpty {
+                Section("其他设备") {
+                    ForEach(library.rows("d:").filter { $0.key != "d:"+library.device },id:\.key) { key,row in
+                        VStack(alignment:.leading) {
+                            Text(row.text)
+                            Text(Date(timeIntervalSince1970:Double(row.at)/1000),style:.relative).font(.caption)
+                            HStack {
+                                Button("上一张") { cloud.send(key,action:"previous") }
+                                Button("下一张") { cloud.send(key,action:"next") }
+                                if let photo=row.photo {NavigationLink("查看",value:photo)}
+                            }.buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
         }
         .navigationTitle("云端同步")
         .onAppear {
@@ -51,6 +69,7 @@ struct CloudSettings: View {
             user = cloud.account
             name = cloud.name
             auto = cloud.automatic
+            backup = cloud.images
         }
     }
 }
@@ -58,9 +77,29 @@ struct CloudSettings: View {
 struct LibraryOptions: View {
     @EnvironmentObject private var library: LibraryStore
     let photo: PaperPhoto
+    @EnvironmentObject private var settings: SettingsStore
     var body: some View {
         Button(library.blocked(photo) ? "取消屏蔽" : "不感兴趣",systemImage:"eye.slash") {
             library.mark("b:"+photo.id,!library.blocked(photo),photo)
+        }
+        if photo.id.hasPrefix("wh-") {
+            Button("查找相似作品",systemImage:"sparkle.magnifyingglass") {
+                settings.gallery.keyword="like:"+photo.id.dropFirst(3)
+            }
+        }
+        if let url=photo.fullURL,!url.isFileURL {
+            Button("备份原图",systemImage:"square.and.arrow.down") {
+                Task {
+                    do {try library.importPhoto(await ImageLoader.shared.downloadData(for:url))}
+                    catch {library.failure="备份失败，请稍后重试"}
+                }
+            }
+        }
+        ForEach(library.rows("d:").filter{$0.key != "d:"+library.device},id:\.key) { key,row in
+            Menu("发送到 "+row.text) {
+                Button("加入待换队列") {CloudLibrary.shared.send(key,action:"queue",photo:photo)}
+                Button("远程设置") {CloudLibrary.shared.send(key,action:"set",photo:photo)}
+            }
         }
         ForEach(library.groups,id:\.self) { group in
             let selected = library.isFavorite(photo) && library.active("m:\(group):"+photo.id)

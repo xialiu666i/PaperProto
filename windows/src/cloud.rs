@@ -18,6 +18,8 @@ pub struct Config {
     pub label: String,
     pub auto: bool,
     pub last: String,
+    pub images: bool,
+    pub receive: bool,
 }
 const FILE: &str = "sync.json";
 
@@ -121,6 +123,12 @@ pub fn sync() -> Result<()> {
             Err(ureq::Error::Status(404, _)) => (Document::default(), "If-None-Match", "*".into()),
             _ => bail!("读取云端失败，请检查地址和凭据"),
         };
+        let previous: std::collections::BTreeMap<_, _> = remote
+            .records
+            .iter()
+            .filter(|(_, r)| r.photo.as_ref().and_then(vault::imported).is_some())
+            .map(|(k, r)| (k.clone(), r.clone()))
+            .collect();
         let latest = config()?;
         ensure!(
             latest.address == cfg.address && latest.account == cfg.account,
@@ -134,11 +142,16 @@ pub fn sync() -> Result<()> {
             v.mark(format!("d:{}", v.device), true, current.first(), &cfg.label);
         })?;
         result?;
-        state.doc.records.retain(|_, r| {
-            r.photo
-                .as_ref()
-                .is_none_or(|p| vault::imported(p).is_none())
-        });
+        if cfg.images {
+            transfer_images(&cfg, &agent, &auth, &state, &previous)?;
+        } else {
+            // 未开启原图同步的设备透传其他设备备份的记录，避免把云端备份清空。
+            state
+                .doc
+                .records
+                .retain(|_, r| r.photo.as_ref().and_then(vault::imported).is_none());
+            state.doc.records.extend(previous);
+        }
         let sent = agent
             .put(&endpoint)
             .set("Authorization", &auth)
@@ -153,6 +166,9 @@ pub fn sync() -> Result<()> {
                     cfg.last = chrono::Local::now().format("%m-%d %H:%M").to_string();
                     write(FILE, &cfg)?;
                 }
+                if cfg.receive && config()?.receive {
+                    receive(&state)?;
+                }
                 log("壁纸库同步完成");
                 return Ok(());
             }
@@ -161,4 +177,97 @@ pub fn sync() -> Result<()> {
         }
     }
     bail!("多设备正在写入，请稍后重试")
+}
+
+fn transfer_images(
+    cfg: &Config,
+    agent: &ureq::Agent,
+    auth: &str,
+    state: &vault::Vault,
+    previous: &std::collections::BTreeMap<String, vault::Record>,
+) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let mut known = std::collections::HashSet::new();
+    for row in previous.values() {
+        if let Some(photo) = &row.photo {
+            known.insert(&photo.id);
+        }
+    }
+    let mut done = std::collections::HashSet::new();
+    for photo in state.doc.records.values().filter_map(|r| r.photo.as_ref()) {
+        let Some(file) = vault::imported(photo) else {
+            continue;
+        };
+        if !done.insert(&photo.id) {
+            continue;
+        }
+        let hash = &photo.id[6..];
+        let url = format!("{}/image-{hash}.jpg", cfg.address);
+        if file.is_file() {
+            if known.contains(&photo.id) {
+                continue;
+            }
+            ensure!(file.metadata()?.len() <= 64 << 20, "备份文件过大");
+            let sent = agent
+                .put(&url)
+                .set("Authorization", auth)
+                .set("If-None-Match", "*")
+                .send(std::fs::File::open(&file)?);
+            match sent {
+                Ok(r) if (200..300).contains(&r.status()) => {}
+                Err(ureq::Error::Status(412, _)) => {}
+                _ => bail!("上传备份原图失败"),
+            }
+        } else if known.contains(&photo.id) {
+            let response = agent.get(&url).set("Authorization", auth).call()?;
+            let mut bytes = Vec::new();
+            response
+                .into_reader()
+                .take((64 << 20) + 1)
+                .read_to_end(&mut bytes)?;
+            ensure!(
+                bytes.len() <= 64 << 20 && format!("{:x}", Sha256::digest(&bytes)) == hash,
+                "备份原图校验失败"
+            );
+            std::fs::create_dir_all(home().join("imports"))?;
+            let tmp = file.with_extension("part");
+            std::fs::write(&tmp, bytes)?;
+            std::fs::rename(tmp, file)?;
+        }
+    }
+    Ok(())
+}
+
+fn receive(state: &vault::Vault) -> Result<()> {
+    use crate::{resident, system};
+    // 只有本机允许远程操作时执行，已完成的命令保留确认记录，旧快照不会触发重放。
+    for (key, row) in state
+        .rows(&format!("c:{}:", state.device), true)
+        .into_iter()
+        .rev()
+        .take(8)
+    {
+        if chrono::Utc::now().timestamp_millis() - row.at < 86_400_000 {
+            match row.text.as_str() {
+                "next" => resident::tray_command(resident::CHANGE),
+                "previous" => resident::tray_command(resident::PREVIOUS),
+                "set" => {
+                    let Some(p) = row.photo.as_ref().filter(|p| !state.blocked(p)) else {
+                        continue;
+                    };
+                    if vault::imported(p).is_none()
+                        && !p.url(false).is_some_and(|s| s.starts_with("https://"))
+                    {
+                        continue;
+                    }
+                    system::set_photo(p, None)?;
+                    resident::tray_command(resident::RELOAD);
+                }
+                _ => continue,
+            }
+            log("已处理绑定设备发送的换图请求");
+        }
+        vault::edit(|v| v.mark(key.to_owned(), false, None, "done"))?;
+    }
+    Ok(())
 }

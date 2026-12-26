@@ -311,6 +311,9 @@ impl Ui {
                 "不感兴趣".to_owned()
             },
             "新建收藏夹并加入…".into(),
+            "发送到设备…".into(),
+            "查找相似壁纸".into(),
+            "备份这张原图".into(),
         ];
         labels.extend(groups.iter().map(|g| {
             format!(
@@ -333,8 +336,25 @@ impl Ui {
                 )
             })?,
             Some(1) => self.ask(Field::Group, "")?,
+            Some(2) => self.send_device(Some(photo))?,
+            Some(3) => {
+                ensure!(photo.id.starts_with("wh-"), "当前图库不支持相似搜索");
+                self.execute(Close)?;
+                self.execute(Tab(0))?;
+                self.save(|s| {
+                    s.gallery.keyword = format!("like:{}", &photo.id[3..]);
+                    s.gallery.topic.clear();
+                })?;
+                self.start_page(1, false);
+            }
+            Some(4) => self.task(move || {
+                let path = pictures::original(&photo)?;
+                let item = vault::import(&path)?;
+                vault::edit(|v| v.mark(format!("f:{}", item.id), true, Some(&item), ""))?;
+                Ok("已保存本地副本，开启原图同步可上传".into())
+            }),
             Some(i) => self.edit_library(|v| {
-                let key = format!("m:{}:{}", groups[i - 2], photo.id);
+                let key = format!("m:{}:{}", groups[i - 5], photo.id);
                 let favorite = format!("f:{}", photo.id);
                 let selected = v.active(&key) && v.active(&favorite);
                 if !selected {
@@ -362,6 +382,9 @@ impl Ui {
             .into(),
             "更换连接…".into(),
             "断开同步…".into(),
+            option(cfg.images, "同步本地原图"),
+            option(cfg.receive, "接收遥控指令 · 每 30 秒检查"),
+            "我的设备…".into(),
         ];
         match menu(self.hwnd, &labels, None) {
             Some(0) => self.start_sync(true),
@@ -372,8 +395,20 @@ impl Ui {
             }
             Some(2) => self.ask(Field::Server, &cfg.address)?,
             Some(3) if confirm(self.hwnd, "断开同步并删除本机保存的凭据？") => {
-                cfg.disconnect()?
+                cfg.disconnect()?;
+                tray_command(RELOAD);
             }
+            Some(4) => {
+                cfg.images = !cfg.images;
+                cfg.save(None)?;
+                self.start_sync(true);
+            }
+            Some(5) => {
+                cfg.receive = !cfg.receive;
+                cfg.save(None)?;
+                tray_command(RELOAD);
+            }
+            Some(6) => self.send_device(None)?,
             _ => {}
         }
         Ok(())
@@ -561,6 +596,74 @@ impl Ui {
                 }
             })?;
         }
+        Ok(())
+    }
+}
+
+impl Ui {
+    fn send_device(&mut self, photo: Option<Photo>) -> Result<()> {
+        let v = vault::load()?;
+        let devices: Vec<_> = v
+            .rows("d:", true)
+            .into_iter()
+            .filter(|(k, _)| k[2..] != v.device)
+            .collect();
+        ensure!(!devices.is_empty(), "请先在另一台设备连接同一目录并同步");
+        let labels: Vec<_> = devices
+            .iter()
+            .map(|(_, row)| {
+                format!(
+                    "{}    {} 分钟前同步",
+                    row.text,
+                    (chrono::Utc::now().timestamp_millis() - row.at).max(0) / 60000
+                )
+            })
+            .collect();
+        let Some(i) = menu(self.hwnd, &labels, None) else {
+            return Ok(());
+        };
+        let (key, row) = devices[i];
+        let target = &key[2..];
+        let choices = if photo.is_some() {
+            vec!["加入待换队列".into(), "远程设置壁纸".into()]
+        } else {
+            vec![
+                "查看该设备最近壁纸".into(),
+                "下一张".into(),
+                "上一张".into(),
+            ]
+        };
+        let Some(action) = menu(self.hwnd, &choices, None) else {
+            return Ok(());
+        };
+        if photo.is_none() && action == 0 {
+            let current = row
+                .photo
+                .clone()
+                .ok_or_else(|| anyhow::anyhow!("设备尚未记录壁纸"))?;
+            self.open(current, None);
+            return Ok(());
+        }
+        if photo.as_ref().is_some_and(|p| vault::imported(p).is_some()) {
+            ensure!(cloud::config()?.images, "先启用本地原图同步");
+        }
+        let kind = if action == 0 { "q" } else { "c" };
+        let text = if photo.is_some() {
+            "set"
+        } else if action == 1 {
+            "next"
+        } else {
+            "previous"
+        };
+        vault::edit(|v| {
+            v.mark(
+                format!("{kind}:{target}:{:032x}", fastrand::u128(..)),
+                true,
+                photo.as_ref(),
+                text,
+            )
+        })?;
+        self.start_sync(true);
         Ok(())
     }
 }

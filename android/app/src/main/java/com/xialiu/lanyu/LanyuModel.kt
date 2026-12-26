@@ -60,6 +60,21 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
             } finally { syncing=false }
         }
     }
+    fun sendDevice(key:String, action:String,photo: Photo?=null) {
+        if(photo?.id?.startsWith("local-")==true && !cloud.backup) {
+            message("请先开启本地原图同步")
+            return
+        }
+        val kind=if(action=="queue")"q" else "c"
+        vault.mark("$kind:"+key.removePrefix("d:")+":"+java.util.UUID.randomUUID(),true,photo,action)
+        sync()
+    }
+    fun backupPhoto(photo:Photo)=perform("备份原图") {
+        val file=images.original(photo)
+        images.importPhoto(android.net.Uri.fromFile(file))
+        editsDone()
+        "已保存本地副本，开启原图同步可上传"
+    }
     fun importImages(uris: List<android.net.Uri>) = perform("导入图片") {
         var count=0
         for (uri in uris) {

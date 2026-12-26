@@ -85,6 +85,17 @@ fun PhotoOptions(model:LanyuModel,photo:Photo) {
                 model.hide(photo);opened=false
             })
             DropdownMenuItem({Text("新建收藏夹并加入")},{newGroup=true;opened=false})
+            if(photo.id.startsWith("wh-")) DropdownMenuItem({Text("查找相似作品")},{
+                model.change(model.settings.copy(filter=model.settings.filter.copy(keyword="like:"+photo.id.removePrefix("wh-"))))
+                opened=false
+                model.detail=null
+            })
+            if(!photo.id.startsWith("local-")) DropdownMenuItem({Text("备份原图")},{model.backupPhoto(photo);opened=false})
+            for((key,device) in vault.entries("d:").filter {it.first!="d:"+vault.device}) {
+                val label=device.text("text")
+                DropdownMenuItem({Text("加入待换 · $label")},{model.sendDevice(key,"queue",photo);opened=false})
+                DropdownMenuItem({Text("远程设置 · $label")},{model.sendDevice(key,"set",photo);opened=false})
+            }
             for(name in vault.groups) {
                 val key="m:$name:"+photo.id
                 val selected=vault.active(key) && vault.active("f:"+photo.id)
@@ -115,6 +126,8 @@ fun CloudSettings(model:LanyuModel) {
         var name by remember {mutableStateOf(cloud.name)}
         var password by remember {mutableStateOf("")}
         var auto by remember {mutableStateOf(cloud.automatic)}
+        var backup by remember {mutableStateOf(cloud.backup)}
+        var receive by remember {mutableStateOf(cloud.receive)}
         var error by remember {mutableStateOf("")}
         AlertDialog({edit=false},title={Text("WebDAV / 岚屿服务")},text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)) {
@@ -128,12 +141,24 @@ fun CloudSettings(model:LanyuModel) {
                     Text("自动同步",Modifier.weight(1f))
                     Switch(auto,{auto=it})
                 }
+                Toggle("同步本地原图",Icons.Rounded.Backup,backup){backup=it}
+                Toggle("同步时接收遥控",Icons.Rounded.Devices,receive){receive=it}
+                for ((key,row) in model.vault.entries("d:").filter {it.first!="d:"+model.vault.device}) {
+                    Text(row.text("text")+" · "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(row.getLong("at"))))
+                    Row {
+                        TextButton({model.sendDevice(key,"previous")}){Text("上一张")}
+                        TextButton({model.sendDevice(key,"next")}){Text("下一张")}
+                        row.optJSONObject("photo")?.photo()?.let {photo->
+                            TextButton({edit=false;model.detail=photo}){Text("查看")}
+                        }
+                    }
+                }
                 if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)
                 if(configured) TextButton({cloud.disconnect();configured=false;edit=false},enabled=!model.syncing) {Text("断开连接")}
             }
         },confirmButton={TextButton({
             try {
-                cloud.configure(url,account,password,name,auto)
+                cloud.configure(url,account,password,name,auto,backup,receive)
                 configured=true
                 edit=false
                 model.sync()
