@@ -354,6 +354,7 @@ impl Ui {
             labels.push("重命名…".into());
             labels.push("删除分组…".into());
         }
+        labels.push("使用统计与收藏作者…".into());
         let Some(index) = menu(
             self.hwnd,
             &labels,
@@ -361,6 +362,9 @@ impl Ui {
         ) else {
             return Ok(());
         };
+        if index == labels.len() - 1 {
+            return self.usage_menu(&v);
+        }
         if index < count {
             self.selection = None;
             self.shelf = labels[index].clone();
@@ -386,6 +390,76 @@ impl Ui {
         }
         Ok(())
     }
+    fn usage_menu(&mut self, v: &vault::Vault) -> Result<()> {
+        let mut days = std::collections::BTreeMap::new();
+        let mut authors = HashMap::new();
+        let mut outputs = 0;
+        let rows = v.rows("h:", true);
+        for (_, row) in &rows {
+            if let Some(date) = chrono::DateTime::from_timestamp_millis(row.at) {
+                let day = date.with_timezone(&chrono::Local).date_naive();
+                days.entry(day).or_insert_with(Vec::new).push(*row);
+                if row.text == "output" {
+                    outputs += 1;
+                }
+            }
+        }
+        for author in self
+            .favorites
+            .iter()
+            .filter_map(|p| p.creator.as_deref())
+            .filter(|a| !a.is_empty())
+        {
+            *authors.entry(author).or_insert(0) += 1;
+        }
+        let choices = [
+            format!(
+                "各日记录 · 设置 {} 次 / 快捷指令取图 {outputs} 次",
+                rows.len() - outputs
+            ),
+            format!("按收藏作者查看 · {} 人", authors.len()),
+        ];
+        match menu(self.hwnd, &choices, None) {
+            Some(0) => {
+                ensure!(!days.is_empty(), "暂无使用记录");
+                let days: Vec<_> = days.iter().rev().collect();
+                let labels: Vec<_> = days
+                    .iter()
+                    .map(|(day, records)| format!("{day} · {} 次", records.len()))
+                    .collect();
+                if let Some(day) = menu(self.hwnd, &labels, None) {
+                    let photos: Vec<_> = days[day]
+                        .1
+                        .iter()
+                        .filter_map(|r| r.photo.as_ref())
+                        .collect();
+                    let names: Vec<_> = photos.iter().map(|p| p.label().to_owned()).collect();
+                    if let Some(i) = menu(self.hwnd, &names, None) {
+                        ensure!(vault::available(photos[i]), "请先同步本地原图");
+                        self.open(photos[i].clone(), None);
+                    }
+                }
+            }
+            Some(1) => {
+                ensure!(!authors.is_empty(), "暂无署名作者");
+                let mut authors: Vec<_> = authors.into_iter().collect();
+                authors.sort_by_key(|(name, n)| (std::cmp::Reverse(*n), *name));
+                let labels: Vec<_> = authors
+                    .iter()
+                    .map(|(name, n)| format!("{name} · {n} 张"))
+                    .collect();
+                if let Some(i) = menu(self.hwnd, &labels, None) {
+                    self.search = authors[i].0.to_lowercase();
+                    self.shelf = "全部".into();
+                    self.selection = None;
+                    self.offset = 0;
+                    self.update_shelf()?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
     pub(super) fn organize(&mut self) -> Result<()> {
         let Some(photo) = self.detail.as_ref().map(|d| d.photo.clone()) else {
             return Ok(());
@@ -404,6 +478,7 @@ impl Ui {
             "备份这张原图".into(),
             "设为指定显示器壁纸…".into(),
             "设为收藏夹封面…".into(),
+            v.usage(&photo).unwrap_or_else(|| "尚无使用记录".into()),
         ];
         labels.extend(groups.iter().map(|g| {
             format!(
@@ -460,8 +535,9 @@ impl Ui {
                     })?;
                 }
             }
+            Some(7) => self.usage_menu(&v)?,
             Some(i) => self.edit_library(|v| {
-                let key = format!("m:{}:{}", groups[i - 7], photo.id);
+                let key = format!("m:{}:{}", groups[i - 8], photo.id);
                 let favorite = format!("f:{}", photo.id);
                 let selected = v.active(&key) && v.active(&favorite);
                 if !selected {

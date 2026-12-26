@@ -71,6 +71,34 @@ class Vault(private val prefs: SharedPreferences, val available: (Photo) -> Bool
     fun photos(prefix: String, on: Boolean = true) = entries(prefix,on)
         .mapNotNull { it.second.optJSONObject("photo")?.photo() }.distinctBy { it.id }.filter(available)
 
+    fun usage(photo: Photo): String? {
+        var applied = 0
+        var outputs = 0
+        var duration = 0L
+        var latest = 0L
+        val next = mutableMapOf<String, Long>()
+        // 按设备和目标屏幕寻找下一次设置，只计算有结束时间的区间。
+        for ((_, row) in entries("h:")) {
+            val at = row.getLong("at")
+            val action = row.text("text")
+            val key = row.text("by") + if (action == "Lock") ":lock" else ":home"
+            val end = if (action == "output") next.remove(key) else next.put(key, at)
+            if (row.optJSONObject("photo")?.text("id") != photo.id) continue
+            if (latest == 0L) latest = at
+            if (action == "output") outputs++ else {
+                applied++
+                if (end != null) duration += end - at
+            }
+        }
+        if (latest == 0L) return null
+        return buildString {
+            append(java.text.DateFormat.getDateInstance().format(java.util.Date(latest)))
+            append(" · 设置 $applied 次")
+            if (outputs > 0) append(" · 取图 $outputs 次")
+            if (duration >= 60_000) append(" · 约 ${duration / 60_000} 分钟")
+        }
+    }
+
     fun acceptsCommands(deviceKey: String) = active("cap:" + deviceKey.removePrefix("d:"))
 
     fun history(screen: Screen) = entries("h:$device:").filter { (_, row) ->

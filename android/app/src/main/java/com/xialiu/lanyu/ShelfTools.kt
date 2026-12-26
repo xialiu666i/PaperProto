@@ -41,7 +41,12 @@ fun ShelfTools(model:LanyuModel, photos:List<Photo>) {
         }
         if(model.selecting) BulkActions(model,photos)
         else TextButton({model.selecting=true}){Text("批量管理")}
-        if(model.shelf=="历史") TextButton(model::previous) { Text("恢复上一张") }
+        if (model.shelf == "历史" || model.shelf == "常用") {
+            Row {
+                if (model.shelf == "历史") TextButton(model::previous) { Text("恢复上一张") }
+                UsageSummary(model)
+            }
+        }
         if(model.shelf.startsWith("夹 · ")) {
             val name=model.shelf.removePrefix("夹 · ")
             val picked=model.vault.active("r:$name")
@@ -96,8 +101,7 @@ fun PhotoOptions(model:LanyuModel,photo:Photo) {
             DropdownMenuItem({Text(if(vault.active("b:"+photo.id)) "取消屏蔽" else "不感兴趣")},{
                 model.hide(photo);opened=false
             })
-            val uses=vault.entries("h:").count {it.second.optJSONObject("photo")?.text("id")==photo.id}
-            if(uses>0) DropdownMenuItem({Text("已使用 $uses 次")},{},enabled=false)
+            vault.usage(photo)?.let { label -> DropdownMenuItem({Text(label)}, {}, enabled = false) }
             if(photo.author.isNotBlank()) DropdownMenuItem({Text("收藏中查找 · "+photo.author)},{
                 model.query=photo.author
                 model.shelf="全部"
@@ -287,4 +291,37 @@ fun SavedPlans(model:LanyuModel) {
             Text(if(plans.any {it.first=="p:"+name.trim()})"覆盖同名方案" else "保存")
         }
     })
+}
+
+@Composable
+private fun UsageSummary(model: LanyuModel) {
+    var show by remember { mutableStateOf(false) }
+    TextButton({ show = true }) { Text("使用统计") }
+    if (!show) return
+    val history = remember(model.revision) { model.vault.entries("h:").map { it.second } }
+    val outputs = history.count { it.text("text") == "output" }
+    val days = history.groupBy { DateFormat.getDateInstance().format(Date(it.getLong("at"))) }
+    val authors = model.favorites.filter { it.author.isNotBlank() }.groupingBy { it.author }.eachCount()
+    var selectedDay by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = { show = false }, title = { Text("使用统计") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("设置 ${history.size - outputs} 次 · 快捷指令取图 $outputs 次")
+            Text("按日期查看", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 14.dp))
+            for ((day, records) in days) {
+                TextButton({ selectedDay = if (day == selectedDay) "" else day }) { Text("$day · ${records.size} 次") }
+                if (day == selectedDay) {
+                    for (record in records) {
+                        val photo = record.optJSONObject("photo")?.photo() ?: continue
+                        TextButton({ show = false; model.detail = photo }, enabled = model.vault.available(photo)) {
+                            Text(photo.title.ifBlank { photo.resolution }, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            if (authors.isNotEmpty()) Text("收藏作者", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 14.dp))
+            for ((author, count) in authors.entries.sortedByDescending { it.value }) {
+                TextButton({ model.shelf = "全部"; model.query = author; show = false }) { Text("$author · $count 张") }
+            }
+        }
+    }, confirmButton = { TextButton({ show = false }) { Text("完成") } })
 }

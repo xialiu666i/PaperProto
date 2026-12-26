@@ -106,9 +106,31 @@ final class LibraryStore: ObservableObject {
         mark("r:"+old,false,save:false)
         mark("g:"+old,false)
     }
-    func uses(_ photo:PaperPhoto) -> Int {
-        rows("h:").filter { $0.value.photo?.id == photo.id }.count
+    func usage(_ photo: PaperPhoto) -> String? {
+        var next: [String: Int64] = [:]
+        var duration: Int64 = 0
+        var applied = 0
+        var outputs = 0
+        var latest: Date?
+        for (_, row) in rows("h:") {
+            // 每条屏幕时间线单独计算。快捷指令取图只能证明已输出，不能把它当作设置成功。
+            let screen = row.text == "Lock" ? "lock" : "home"
+            let key = row.by + ":" + screen
+            let end = next[key]
+            next[key] = row.text == "output" ? nil : row.at
+            guard row.photo?.id == photo.id else { continue }
+            if latest == nil { latest = Date(timeIntervalSince1970: Double(row.at) / 1000) }
+            if row.text == "output" { outputs += 1; continue }
+            applied += 1
+            if let end { duration += end - row.at }
+        }
+        guard let latest else { return nil }
+        var text = "\(latest.formatted(date: .abbreviated, time: .shortened)) · 设置 \(applied) 次"
+        if outputs > 0 { text += " · 取图 \(outputs) 次" }
+        if duration >= 60_000 { text += " · 约 \(duration / 60_000) 分钟" }
+        return text
     }
+
     var daily: [PaperPhoto] {
         let day=Calendar.current.startOfDay(for:.now).timeIntervalSince1970
         let filter=SettingsStore.shared.gallery

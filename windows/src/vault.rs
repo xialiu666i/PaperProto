@@ -122,6 +122,44 @@ impl Vault {
             .take(4)
             .count()
     }
+    pub fn usage(&self, photo: &Photo) -> Option<String> {
+        let mut applied = 0;
+        let mut outputs = 0;
+        let mut duration = 0;
+        let mut latest = None;
+        let mut next = BTreeMap::new();
+        for (_, row) in self.rows("h:", true) {
+            // 只统计同一设备与屏幕上相邻两次已确认的设置，遇到快捷指令输出便中断计时。
+            let key = (&row.by, row.text == "Lock");
+            let end = if row.text == "output" {
+                next.remove(&key)
+            } else {
+                next.insert(key, row.at)
+            };
+            if row.photo.as_ref().is_none_or(|p| p.id != photo.id) {
+                continue;
+            }
+            latest.get_or_insert(row.at);
+            if row.text == "output" {
+                outputs += 1;
+            } else {
+                applied += 1;
+                if let Some(at) = end {
+                    duration += at - row.at;
+                }
+            }
+        }
+        let date = chrono::DateTime::from_timestamp_millis(latest?)?.with_timezone(&chrono::Local);
+        let mut label = format!("{} · 设置 {applied} 次", date.format("%m-%d %H:%M"));
+        if outputs > 0 {
+            label.push_str(&format!(" · 取图 {outputs} 次"));
+        }
+        if duration >= 60_000 {
+            label.push_str(&format!(" · 约 {} 分钟", duration / 60_000));
+        }
+        Some(label)
+    }
+
     pub fn pool(&self) -> Vec<Photo> {
         let groups: Vec<_> = self
             .groups()
@@ -331,6 +369,38 @@ fn plan_does_not_replace_local_screen_or_timer() {
     assert_eq!(s.smart, "week");
     assert_eq!(s.auto_change.interval_minutes, 360);
     assert_eq!(s.feed_orientation, "ultrawide");
+}
+#[test]
+fn duration_excludes_other_devices_and_unconfirmed_shortcuts() {
+    let mut v = Vault::default();
+    let photo = Photo {
+        id: "first".into(),
+        ..Default::default()
+    };
+    for (i, (device, action)) in [
+        ("a", "Home"),
+        ("b", "Home"),
+        ("a", "Lock"),
+        ("a", "Home"),
+        ("a", "output"),
+        ("a", "Home"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        v.doc.records.insert(
+            format!("h:{device}:{i}"),
+            Record {
+                at: i as i64 * 60_000,
+                by: device.into(),
+                on: true,
+                photo: Some(photo.clone()),
+                text: action.into(),
+            },
+        );
+    }
+    let label = v.usage(&photo).unwrap();
+    assert!(label.contains("设置 5 次 · 取图 1 次 · 约 3 分钟"));
 }
 #[test]
 fn preference_keeps_new_sources_and_caps_favorites() {

@@ -113,8 +113,7 @@ struct LibraryOptions: View {
     let photo: PaperPhoto
     @EnvironmentObject private var settings: SettingsStore
     var body: some View {
-        let count=library.uses(photo)
-        if count>0 { Text("已使用或取图 \(count) 次") }
+        if let usage = library.usage(photo) { Text(usage) }
         Button(library.blocked(photo) ? "取消屏蔽" : "不感兴趣",systemImage:"eye.slash") {
             library.mark("b:"+photo.id,!library.blocked(photo),photo)
         }
@@ -195,6 +194,9 @@ struct ShelfHeader: View {
                         Button("重命名"){renaming=group;name=group;newGroup=true}
                         Button("删除分组",role:.destructive) {deleting=true}
                     }
+                }
+                if shelf == "历史" || shelf == "常用" {
+                    NavigationLink("使用统计") { UsageView() }
                 }
                 if shelf=="历史", let last=library.photos("h:\(library.device):").dropFirst().first {
                     NavigationLink("上一张",value:last)
@@ -339,5 +341,55 @@ struct PlansView:View {
             if !message.isEmpty {Text(message)}
         }
         .navigationTitle("我的方案")
+    }
+}
+
+private struct UsageView: View {
+    @EnvironmentObject private var library: LibraryStore
+
+    var body: some View {
+        let history = library.rows("h:")
+        let outputs = history.filter { $0.value.text == "output" }.count
+        let days = Dictionary(grouping: history) { row in
+            Calendar.current.startOfDay(for: Date(timeIntervalSince1970: Double(row.value.at) / 1000))
+        }
+        let authors = Dictionary(grouping: library.favorites.filter { $0.creator?.isEmpty == false }) { $0.creator ?? "" }
+        List {
+            Section("最近 \(history.count) 条记录") {
+                LabeledContent("已设置", value: "\(history.count - outputs) 次")
+                LabeledContent("快捷指令取图", value: "\(outputs) 次")
+                LabeledContent("不同壁纸", value: "\(Set(history.compactMap { $0.value.photo?.id }).count) 张")
+            }
+            Section("按日期查看") {
+                ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                    DisclosureGroup {
+                        ForEach(days[day] ?? [], id: \.key) { _, row in
+                            if let photo = row.photo, library.available(photo) {
+                                NavigationLink(value: photo) {
+                                    VStack(alignment: .leading) {
+                                        Text(photo.titleText).lineLimit(1)
+                                        Text(row.text == "output" ? "快捷指令取图" : "已设置").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        LabeledContent(day.formatted(date: .abbreviated, time: .omitted), value: "\(days[day]?.count ?? 0) 次")
+                    }
+                }
+            }
+            Section("收藏作者") {
+                ForEach(authors.keys.sorted { (authors[$0]?.count ?? 0) > (authors[$1]?.count ?? 0) }, id: \.self) { author in
+                    DisclosureGroup {
+                        ForEach(authors[author] ?? []) { photo in
+                            NavigationLink(photo.titleText, value: photo)
+                        }
+                    } label: {
+                        LabeledContent(author, value: "\(authors[author]?.count ?? 0) 张")
+                    }
+                }
+            }
+        }
+        .navigationTitle("使用统计")
     }
 }
