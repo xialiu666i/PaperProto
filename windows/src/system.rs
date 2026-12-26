@@ -458,6 +458,75 @@ fn prepare_desktop(photo: &Photo, file: &Path, s: &Settings) -> Result<PathBuf> 
     Ok(dest)
 }
 
+// 文件系统通知可能在复制进行中连续到达。按大小和修改时间跳过未变化的文件，
+// 只记录已成功导入的版本，下次通知或轮换时仍可重试未写完的图片。
+pub fn scan_folder() -> Result<usize> {
+    use std::{collections::BTreeMap, time::SystemTime};
+    let _guard = lock("scan.lock")?;
+    let Some(dir) = settings()?.watch.filter(|path| path.is_dir()) else {
+        return Ok(0);
+    };
+    let index = "watch-index.json";
+    let old: BTreeMap<PathBuf, (u64, SystemTime, String)> = read(index).unwrap_or_default();
+    let mut next = BTreeMap::new();
+    let mut photos = Vec::new();
+    for entry in fs::read_dir(&dir)?.flatten() {
+        let path = entry.path();
+        let ext = path
+            .extension()
+            .and_then(OsStr::to_str)
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if !matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp") {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        let Ok(time) = meta.modified() else { continue };
+        if !meta.is_file() {
+            continue;
+        }
+        if let Some(row) = old.get(&path) {
+            if row.0 == meta.len()
+                && row.1 == time
+                && home()
+                    .join("imports")
+                    .join(format!("{}.jpg", row.2))
+                    .is_file()
+            {
+                next.insert(path, row.clone());
+                continue;
+            }
+        }
+        if let Ok(p) = crate::vault::import(&path) {
+            next.insert(path, (meta.len(), time, p.id.clone()));
+            photos.push(p);
+        }
+    }
+    if settings()?.watch.as_ref() != Some(&dir) {
+        return Ok(0);
+    }
+    let mut added = 0;
+    if !photos.is_empty() {
+        crate::vault::edit(|v| {
+            for photo in &photos {
+                let key = format!("f:{}", photo.id);
+                // 用户移除的图片不能因为文件仍在目录中又自动加入收藏。
+                if !v.doc.records.contains_key(&key) {
+                    v.mark(key, true, Some(photo), "");
+                    added += 1;
+                }
+            }
+        })?;
+    }
+    if next != old {
+        write(index, &next)?;
+    }
+    if added > 0 {
+        log(&format!("监听文件夹导入 {added} 张新壁纸"));
+    }
+    Ok(added)
+}
+
 pub fn previous() -> Result<()> {
     let state = crate::vault::load()?;
     let history = state.photos(&format!("h:{}:", state.device), true);
@@ -486,23 +555,10 @@ pub fn rotate_local(automatic: bool) -> Result<()> {
     let screen = unsafe {
         GetSystemMetrics(SM_CXSCREEN) as f64 / GetSystemMetrics(SM_CYSCREEN).max(1) as f64
     };
-    if let Some(dir) = s.watch.as_ref().filter(|dir| dir.is_dir()) {
-        let mut photos = Vec::new();
-        for entry in fs::read_dir(dir)?.flatten() {
-            if entry.file_type().is_ok_and(|t| t.is_file()) {
-                if let Ok(photo) = crate::vault::import(&entry.path()) {
-                    photos.push(photo);
-                }
-            }
+    if s.watch.is_some() {
+        if let Err(e) = scan_folder() {
+            log(&format!("检查本地文件夹失败：{e}"));
         }
-        crate::vault::edit(|v| {
-            for photo in &photos {
-                let key = format!("f:{}", photo.id);
-                if !v.doc.records.contains_key(&key) {
-                    v.mark(key, true, Some(photo), "");
-                }
-            }
-        })?;
     }
     if !s.auto_change.multi_monitor_single && !s.monitors.is_empty() {
         let library = crate::vault::load()?;

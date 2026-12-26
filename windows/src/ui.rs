@@ -30,8 +30,9 @@ use std::{
     },
     time::{Duration, Instant},
 };
+pub(crate) use window::menu;
 pub use window::run;
-use window::{browse, confirm, folder, menu, save_path};
+use window::{browse, confirm, folder, save_path};
 use windows_sys::{
     core::w,
     Win32::{
@@ -98,6 +99,8 @@ pub enum Action {
     Smart,
     DesktopTools,
     Crop,
+    DragCrop(bool, i32),
+    SaveCrop(u8),
     Answer(bool),
 }
 use Action::*;
@@ -138,7 +141,16 @@ struct Picker {
     rotation: bool,
     chosen: Vec<&'static str>,
 }
+struct CropDrag {
+    horizontal: bool,
+    overflow: i32,
+    start: i32,
+    initial: u8,
+    position: u8,
+}
+
 struct Detail {
+    drag: Option<CropDrag>,
     photo: Photo,
     index: Option<usize>,
     image: Option<Bitmap>,
@@ -397,6 +409,7 @@ impl Ui {
         self.detail_id += 1;
         let id = self.detail_id;
         self.detail = Some(Detail {
+            drag: None,
             photo: photo.clone(),
             index,
             image: None,
@@ -614,7 +627,11 @@ impl Ui {
     }
     fn reload(&mut self) {
         if let Ok(s) = settings() {
+            let changed = s.gallery != self.settings.gallery;
             self.settings = s;
+            if changed {
+                self.start_page(1, false);
+            }
         }
         self.theme();
         if let Err(e) = self.update_shelf() {
@@ -630,6 +647,15 @@ impl Ui {
             Smart => self.smart_menu()?,
             DesktopTools => self.desktop_menu()?,
             Crop => self.crop_menu()?,
+            DragCrop(..) => {}
+            SaveCrop(value) => {
+                if let Some(detail) = &self.detail {
+                    let key = format!("crop.{}", detail.photo.id);
+                    self.save(|s| {
+                        s.extra.insert(key, serde_json::json!(value));
+                    })?;
+                }
+            }
             Organize => self.organize()?,
             ShelfMenu => self.shelf_menu()?,
             ShelfSearch => self.ask(Field::Search, &self.search.clone())?,

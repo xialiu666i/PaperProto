@@ -503,7 +503,18 @@ impl Ui {
                 let w = (sw as f64 * scale) as i32;
                 let h = (sh as f64 * scale) as i32;
                 let screen = Rect((c.w - w) / 2, area.1 + (area.3 - h) / 2, w, h);
-                c.focus_image(screen, b, true, 12, pos.min(100) as f32 / 100.);
+                let pos = d
+                    .drag
+                    .as_ref()
+                    .map(|v| v.position)
+                    .unwrap_or(pos.min(100) as u8);
+                let factor = (w as f64 / b.width as f64).max(h as f64 / b.height as f64);
+                let dx = (b.width as f64 * factor).round() as i32 - w;
+                let dy = (b.height as f64 * factor).round() as i32 - h;
+                if dx.max(dy) > 1 {
+                    c.hits.push((screen, DragCrop(dx > dy, dx.max(dy))));
+                }
+                c.focus_image(screen, b, true, 12, pos as f32 / 100.);
                 c.overlay(
                     screen,
                     0x000000,
@@ -513,7 +524,11 @@ impl Ui {
                 c.overlay(Rect(screen.0, screen.1 + h - 34, w, 34), 0x181a1d, 9, 199);
                 c.text(
                     Rect(screen.0, screen.1 + h - 34, w, 34),
-                    "桌面预览",
+                    &if dx.max(dy) > 1 {
+                        format!("拖动调整构图   ·   {pos}%")
+                    } else {
+                        "桌面预览".into()
+                    },
                     13,
                     false,
                     0xffffff,

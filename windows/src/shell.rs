@@ -144,6 +144,7 @@ pub unsafe fn tray_menu(hwnd: HWND, paused: bool) -> i32 {
     AppendMenuW(menu, MF_STRING, 6, w!("预览当前壁纸"));
     AppendMenuW(menu, MF_STRING, 5, w!("恢复上一张"));
     AppendMenuW(menu, MF_STRING, 2, w!("立即换一张"));
+    AppendMenuW(menu, MF_STRING, 7, w!("切换轮换方案…"));
     AppendMenuW(
         menu,
         if paused { MF_CHECKED } else { MF_STRING },

@@ -10,6 +10,7 @@ use windows_sys::{
     core::{w, PCWSTR},
     Win32::{
         Foundation::*,
+        Storage::FileSystem::*,
         System::{LibraryLoader::GetModuleHandleW, Threading::*},
         UI::{
             HiDpi::*,
@@ -238,6 +239,69 @@ unsafe fn sync_timer(hwnd: HWND) {
         SetTimer(hwnd, 3, 30_000, None);
     }
 }
+struct FolderWatch {
+    directory: std::path::PathBuf,
+    modified: Option<std::time::SystemTime>,
+    handle: HANDLE,
+}
+
+impl Drop for FolderWatch {
+    fn drop(&mut self) {
+        if self.handle != INVALID_HANDLE_VALUE {
+            unsafe {
+                FindCloseChangeNotification(self.handle);
+            }
+        }
+    }
+}
+
+impl FolderWatch {
+    unsafe fn open(hwnd: HWND, path: Option<std::path::PathBuf>) -> Option<Self> {
+        KillTimer(hwnd, 5);
+        KillTimer(hwnd, 4);
+        let directory = path?;
+        // 映射目录和部分兼容层会接受监听请求却不报告新文件。仅在用户启用监听后核对目录时间。
+        SetTimer(hwnd, 5, 15_000, None);
+        let modified = directory.metadata().and_then(|m| m.modified()).ok();
+        let handle = FindFirstChangeNotificationW(
+            system::wide(&directory).as_ptr(),
+            0,
+            FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE,
+        );
+        if handle == INVALID_HANDLE_VALUE {
+            log("系统目录通知不可用，改为检查目录时间");
+        }
+        SetTimer(hwnd, 4, 1500, None);
+        Some(Self {
+            directory,
+            modified,
+            handle,
+        })
+    }
+}
+
+fn select_plan(hwnd: HWND) -> Result<()> {
+    let vault = crate::vault::load()?;
+    let plans = vault.rows("p:", true);
+    ensure!(!plans.is_empty(), "请先在设置中保存轮换方案");
+    let names: Vec<_> = plans.iter().map(|(key, _)| key[2..].to_owned()).collect();
+    if let Some(index) = crate::ui::menu(hwnd, &names, None) {
+        let mut result = Ok(());
+        data::change(|settings| {
+            result = crate::vault::apply_plan(settings, &plans[index].1.text);
+            if result.is_ok() {
+                settings.start_cursor = None;
+            }
+        })?;
+        result?;
+        post(hwnd, RELOAD, 0);
+        unsafe {
+            shell::balloon(hwnd, "已切换轮换方案", &names[index]);
+        }
+    }
+    Ok(())
+}
+
 fn previous() {
     if let Err(e) = env::current_exe().and_then(|exe| Command::new(exe).arg("--previous").spawn()) {
         log(&format!("恢复上一张失败：{e}"));
@@ -257,7 +321,7 @@ pub fn run(background: bool) -> Result<()> {
         }
         return Ok(());
     };
-    let s = data::settings()?;
+    let mut s = data::settings()?;
     if s.auto_start {
         if let Err(e) = system::startup(true) {
             log(&format!("自启路径同步失败：{e}"));
@@ -265,6 +329,7 @@ pub fn run(background: bool) -> Result<()> {
     }
     let login = s.login_change && !s.auto_change_paused;
     let keys = s.hotkeys;
+    let folder = s.watch.take();
     drop(s);
     unsafe {
         let hwnd = create(
@@ -302,7 +367,38 @@ pub fn run(background: bool) -> Result<()> {
             "托盘已启动"
         });
         let mut msg = MSG::default();
-        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+        let mut watch = FolderWatch::open(hwnd, folder);
+        loop {
+            // 复用托盘消息线程等待系统目录通知。空闲时不扫描文件，也不额外常驻解码线程。
+            if let Some(active) = watch.as_ref().filter(|w| w.handle != INVALID_HANDLE_VALUE) {
+                let status = MsgWaitForMultipleObjectsEx(
+                    1,
+                    &active.handle,
+                    INFINITE,
+                    QS_ALLINPUT,
+                    MWMO_INPUTAVAILABLE,
+                );
+                if status == WAIT_OBJECT_0 {
+                    SetTimer(hwnd, 4, 1500, None);
+                    if FindNextChangeNotification(active.handle) == 0 {
+                        watch = None;
+                    }
+                    continue;
+                }
+                if status == WAIT_FAILED {
+                    log("系统目录通知失效，轮换时重新检查");
+                    watch = None;
+                    continue;
+                }
+                if PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) == 0 {
+                    continue;
+                }
+                if msg.message == WM_QUIT {
+                    break;
+                }
+            } else if GetMessageW(&mut msg, null_mut(), 0, 0) <= 0 {
+                break;
+            }
             // Shell 可能在本线程创建自己的窗口，私有消息编号只在各自窗口内有效。
             if msg.hwnd != hwnd {
                 TranslateMessage(&msg);
@@ -334,6 +430,26 @@ pub fn run(background: bool) -> Result<()> {
                         log("托盘图标暂时不可用");
                     }
                 }
+                WM_TIMER if msg.wParam == 5 => {
+                    if let Some(active) = &watch {
+                        let modified = active.directory.metadata().and_then(|m| m.modified()).ok();
+                        if modified.is_some() && modified != active.modified {
+                            SetTimer(hwnd, 4, 1500, None);
+                        }
+                    }
+                }
+                WM_TIMER if msg.wParam == 4 => {
+                    KillTimer(hwnd, 4);
+                    if let Some(active) = &mut watch {
+                        active.modified =
+                            active.directory.metadata().and_then(|m| m.modified()).ok();
+                    }
+                    if let Err(e) =
+                        env::current_exe().and_then(|exe| Command::new(exe).arg("--scan").spawn())
+                    {
+                        log(&format!("启动文件夹检查失败：{e}"));
+                    }
+                }
                 WM_TIMER if msg.wParam == 3 => {
                     // 自建服务长轮询期间复用现有接收进程，网络中断后由下一次定时器重启。
                     if !matches!(instance(w!("Local\\Lanyu.Sync")), Ok(Some(_))) {
@@ -350,6 +466,9 @@ pub fn run(background: bool) -> Result<()> {
                     sync_timer(hwnd);
                     if let Ok(s) = data::settings() {
                         register_keys(hwnd, s.hotkeys);
+                        if s.watch.as_ref() != watch.as_ref().map(|w| &w.directory) {
+                            watch = FolderWatch::open(hwnd, s.watch);
+                        }
                     }
                     scheduler.schedule();
                     tell_ui(UPDATED, 0);
@@ -396,6 +515,11 @@ pub fn run(background: bool) -> Result<()> {
                             }
                             4 => break,
                             5 => previous(),
+                            7 => {
+                                if let Err(e) = select_plan(hwnd) {
+                                    shell::balloon(hwnd, "岚屿", &e.to_string());
+                                }
+                            }
                             6 => {
                                 if FindWindowW(WINDOW, null()).is_null() {
                                     if let Ok(exe) = env::current_exe() {
@@ -464,6 +588,15 @@ pub fn start() -> Result<()> {
             return Ok(());
         }
         return system::rotate(false);
+    }
+    if mode == "--scan" {
+        if system::scan_folder()? > 0 {
+            tell_ui(UPDATED, 0);
+            if crate::cloud::config()?.auto {
+                crate::cloud::sync()?;
+            }
+        }
+        return Ok(());
     }
     if mode == "--sync" {
         let Some(_sync) = instance(w!("Local\\Lanyu.Sync"))? else {

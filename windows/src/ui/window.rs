@@ -70,7 +70,7 @@ pub(super) fn folder(hwnd: HWND) -> Option<PathBuf> {
         (ok != 0).then(|| path_from(&path))
     }
 }
-pub(super) fn menu(hwnd: HWND, labels: &[String], chosen: Option<usize>) -> Option<usize> {
+pub(crate) fn menu(hwnd: HWND, labels: &[String], chosen: Option<usize>) -> Option<usize> {
     unsafe {
         let popup = CreatePopupMenu();
         let mut point = POINT::default();
@@ -475,7 +475,61 @@ impl Ui {
             }
             return None;
         }
+        if let Some(detail) = &mut self.detail {
+            if let Some(drag) = &mut detail.drag {
+                if unsafe { GetCapture() } != self.hwnd || msg.message == WM_KEYDOWN {
+                    if unsafe { GetCapture() } == self.hwnd {
+                        unsafe {
+                            ReleaseCapture();
+                        }
+                    }
+                    detail.drag = None;
+                    redraw(self.hwnd);
+                    return None;
+                }
+                if matches!(msg.message, WM_MOUSEMOVE | WM_LBUTTONUP) {
+                    let (x, y) = point(msg.lParam, crate::draw::scale(self.hwnd));
+                    let cursor = if drag.horizontal { x } else { y };
+                    // 按超出显示器边界的像素量换算焦点，拖动只更新预览，释放时才写入配置。
+                    let pos = drag.initial as f64
+                        + f64::from(drag.start - cursor) * 100.0 / f64::from(drag.overflow);
+                    drag.position = pos.round().clamp(0.0, 100.0) as u8;
+                    redraw(self.hwnd);
+                    if msg.message == WM_LBUTTONUP {
+                        unsafe {
+                            ReleaseCapture();
+                        }
+                        return detail.drag.take().map(|v| SaveCrop(v.position));
+                    }
+                    return None;
+                }
+            }
+        }
         match msg.message {
+            WM_LBUTTONDOWN if self.detail.is_some() => {
+                let (x, y) = point(msg.lParam, crate::draw::scale(self.hwnd));
+                if let Some(DragCrop(horizontal, overflow)) = self.hit((x, y)) {
+                    let detail = self.detail.as_mut().unwrap();
+                    let key = format!("crop.{}", detail.photo.id);
+                    let initial = self
+                        .settings
+                        .extra
+                        .get(&key)
+                        .and_then(|pos| pos.as_u64())
+                        .unwrap_or(50)
+                        .min(100) as u8;
+                    detail.drag = Some(CropDrag {
+                        horizontal,
+                        overflow,
+                        start: if horizontal { x } else { y },
+                        initial,
+                        position: initial,
+                    });
+                    unsafe {
+                        SetCapture(self.hwnd);
+                    }
+                }
+            }
             WM_LBUTTONDOWN if self.picker.is_none() && self.detail.is_none() => {
                 let pos = point(msg.lParam, crate::draw::scale(self.hwnd));
                 let mut bounds = RECT::default();

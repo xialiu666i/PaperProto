@@ -699,8 +699,8 @@ impl Ui {
             option(s.dim == 0, "原始亮度"),
             option(s.dim == 20, "调暗 20%"),
             option(s.dim == 40, "调暗 40%"),
-            option(s.watch.is_some(), "轮换时扫描本地文件夹…"),
-            "停止扫描文件夹".into(),
+            option(s.watch.is_some(), "监听本地文件夹并导入…"),
+            "停止监听文件夹".into(),
             option(system::context_enabled(), "桌面右键菜单 · 下一张"),
             "为每台显示器分配轮换收藏夹…".into(),
         ];
