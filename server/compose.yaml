@@ -1,0 +1,12 @@
+services:
+  lanyu:
+    build: .
+    restart: unless-stopped
+    environment:
+      LANYU_ACCOUNTS: ${LANYU_ACCOUNTS:?Set LANYU_ACCOUNTS}
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - lanyu-data:/data
+volumes:
+  lanyu-data:
