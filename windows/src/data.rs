@@ -40,6 +40,10 @@ pub struct Filter {
     pub source: String,
     pub topic: String,
     pub keyword: String,
+    pub min_edge: u32,
+    pub fit: bool,
+    pub native: bool,
+    pub color: String,
     pub high_resolution: bool,
     pub latest: bool,
 }
@@ -49,6 +53,10 @@ impl Default for Filter {
             source: "all".into(),
             topic: String::new(),
             keyword: String::new(),
+            min_edge: 0,
+            fit: false,
+            native: false,
+            color: String::new(),
             high_resolution: false,
             latest: false,
         }
@@ -56,7 +64,7 @@ impl Default for Filter {
 }
 impl Filter {
     pub fn sources(&self) -> Vec<&'static str> {
-        if !self.topic.is_empty() || !self.keyword.is_empty() {
+        if !self.topic.is_empty() || !self.keyword.is_empty() || !self.color.is_empty() {
             return vec!["wallhaven"];
         }
         selected(&self.source)
@@ -114,6 +122,16 @@ pub struct Settings {
     pub feed_orientation: String,
     pub auto_change: Rotation,
     pub auto_start: bool,
+    pub login_change: bool,
+    pub hotkeys: bool,
+    pub pause_fullscreen: bool,
+    pub smart: String,
+    pub avoid_days: i64,
+    pub offline: bool,
+    pub prefetch: bool,
+    pub dim: u8,
+    pub blur: bool,
+    pub watch: Option<PathBuf>,
     pub start_cursor: Option<String>,
     pub window_bounds: Option<Bounds>,
     pub last_change_at: Option<String>,
@@ -134,6 +152,16 @@ impl Default for Settings {
             feed_orientation: "any".into(),
             auto_change: Rotation::default(),
             auto_start: false,
+            hotkeys: false,
+            login_change: false,
+            pause_fullscreen: false,
+            smart: String::new(),
+            avoid_days: 0,
+            offline: false,
+            prefetch: false,
+            dim: 0,
+            blur: false,
+            watch: None,
             start_cursor: None,
             window_bounds: None,
             last_change_at: None,
@@ -236,7 +264,20 @@ impl Photo {
             "21:9"
         }
     }
+    pub fn retention(&self, sw: u32, sh: u32) -> f64 {
+        let ratio = self.ratio() * f64::from(sh.max(1)) / f64::from(sw.max(1));
+        ratio.min(1.0 / ratio)
+    }
+    pub fn fits(&self, filter: &Filter, sw: u32, sh: u32) -> bool {
+        self.longest() >= filter.min_edge
+            && (!filter.fit || self.retention(sw, sh) >= 0.9)
+            && (!filter.native || (self.width.unwrap_or(0) >= sw && self.height.unwrap_or(0) >= sh))
+    }
     pub fn matches(&self, filter: &Filter, format: &str, screen: f64) -> bool {
+        let (sw, sh) = display_size();
+        if !self.fits(filter, sw, sh) {
+            return false;
+        }
         if filter.high_resolution && self.longest() < 3840 {
             return false;
         }
@@ -447,6 +488,40 @@ pub fn clear_cache() -> Result<()> {
     let _records = lock("records.lock")?;
     write("cached.json", &Vec::<Cached>::new())
 }
+#[cfg(windows)]
+pub fn display_size() -> (u32, u32) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    unsafe {
+        (
+            GetSystemMetrics(SM_CXSCREEN).max(1) as u32,
+            GetSystemMetrics(SM_CYSCREEN).max(1) as u32,
+        )
+    }
+}
+#[cfg(not(windows))]
+pub fn display_size() -> (u32, u32) {
+    (1920, 1080)
+}
+
+#[test]
+fn ultrawide_fit_checks_cropping_and_actual_pixels() {
+    let mut f = Filter {
+        fit: true,
+        native: true,
+        ..Default::default()
+    };
+    let photo = |w, h| Photo {
+        width: Some(w),
+        height: Some(h),
+        ..Default::default()
+    };
+    assert!(photo(3840, 1600).fits(&f, 3440, 1440));
+    assert!(!photo(3840, 2160).fits(&f, 3440, 1440));
+    assert!(!photo(1720, 720).fits(&f, 3440, 1440));
+    f.native = false;
+    assert!(photo(1720, 720).fits(&f, 3440, 1440));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

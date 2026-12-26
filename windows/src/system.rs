@@ -309,7 +309,8 @@ pub fn set_photo(photo: &Photo, expected: Option<(&Settings, bool)>) -> Result<(
             "轮换条件已变更"
         );
     }
-    apply(&file, s.auto_change.multi_monitor_single)?;
+    let prepared = prepare_desktop(photo, &file, &s)?;
+    apply(&prepared, s.auto_change.multi_monitor_single)?;
     change(|v| v.record_change(&photo.id))?;
     if let Err(e) = crate::vault::edit(|v| v.record(photo)) {
         log(&format!("记录壁纸历史失败：{e}"));
@@ -322,6 +323,41 @@ pub fn set_photo(photo: &Photo, expected: Option<(&Settings, bool)>) -> Result<(
     Ok(())
 }
 
+// 生成单独的桌面副本，保留原图；交替使用两个文件，避免覆盖正在显示的文件。
+fn prepare_desktop(photo: &Photo, file: &Path, s: &Settings) -> Result<PathBuf> {
+    let focus = s
+        .extra
+        .get(&format!("crop.{}", photo.id))
+        .and_then(Value::as_u64)
+        .unwrap_or(50)
+        .min(100);
+    if focus == 50 && !s.blur && s.dim == 0 {
+        return Ok(file.into());
+    }
+    let (sw, sh) = display_size();
+    let (w, h) = image::image_dimensions(file)?;
+    ensure!(
+        u64::from(w) * u64::from(h) <= 60_000_000,
+        "处理的图片尺寸过大"
+    );
+    let cw = (u64::from(h) * u64::from(sw) / u64::from(sh)).clamp(1, w as u64) as u32;
+    let ch = (u64::from(w) * u64::from(sh) / u64::from(sw)).clamp(1, h as u64) as u32;
+    let offset = |gap: u32| (u64::from(gap) * focus / 100) as u32;
+    let mut image = image::open(file)?.crop_imm(offset(w - cw), offset(h - ch), cw, ch);
+    if s.dim > 0 {
+        image = image.brighten(-i32::from(s.dim) * 255 / 100);
+    }
+    if s.blur {
+        image = image.blur(10.);
+    }
+    let mut dest = home().join("desktop-a.jpg");
+    if current().as_ref() == Some(&dest) {
+        dest = home().join("desktop-b.jpg");
+    }
+    image.save(&dest)?;
+    Ok(dest)
+}
+
 pub fn rotate(automatic: bool) -> Result<()> {
     let _single = lock("rotation.lock")?;
     let s = settings()?;
@@ -331,8 +367,53 @@ pub fn rotate(automatic: bool) -> Result<()> {
     let screen = unsafe {
         GetSystemMetrics(SM_CXSCREEN) as f64 / GetSystemMetrics(SM_CYSCREEN).max(1) as f64
     };
-    let photo = gallery::pick(&s, true, screen)?;
+    if let Some(dir) = s.watch.as_ref().filter(|dir| dir.is_dir()) {
+        let mut photos = Vec::new();
+        for entry in fs::read_dir(dir)?.flatten() {
+            if entry.file_type().is_ok_and(|t| t.is_file()) {
+                if let Ok(photo) = crate::vault::import(&entry.path()) {
+                    photos.push(photo);
+                }
+            }
+        }
+        crate::vault::edit(|v| {
+            for photo in &photos {
+                let key = format!("f:{}", photo.id);
+                if !v.doc.records.contains_key(&key) {
+                    v.mark(key, true, Some(photo), "");
+                }
+            }
+        })?;
+    }
+    let queued: Option<(Settings, Photo)> = read("upcoming.json").unwrap_or_default();
+    let valid = |old: &Settings| {
+        old.rotation_filter() == s.rotation_filter()
+            && old.random_source == s.random_source
+            && old.auto_change == s.auto_change
+            && old.smart == s.smart
+            && old.avoid_days == s.avoid_days
+            && old.last_change_at == s.last_change_at
+    };
+    let photo = match queued {
+        Some((old, p))
+            if s.prefetch
+                && valid(&old)
+                && !crate::vault::load()?.blocked(&p)
+                && p.file(&s.root(), false).is_file() =>
+        {
+            p
+        }
+        _ => gallery::pick(&s, true, screen)?,
+    };
     set_photo(&photo, Some((&s, automatic)))?;
+    if s.prefetch && s.auto_change.enabled {
+        let next_settings = settings()?;
+        if let Ok(next) = gallery::pick(&next_settings, true, screen) {
+            if pictures::original(&next).is_ok() {
+                write("upcoming.json", &(next_settings, next))?;
+            }
+        }
+    }
     log(&format!(
         "轮换完成 {} {}",
         photo.source(),

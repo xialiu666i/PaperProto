@@ -151,3 +151,69 @@ struct ShelfHeader: View {
         }
     }
 }
+
+@MainActor
+func displayPixels() -> CGSize {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.screen.nativeBounds.size ?? .zero
+}
+
+struct DiscoverFilters: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @Environment(\.dismiss) private var dismiss
+    @State var selection: GalleryFilter
+    private let colors=["不限","黑色","白色","蓝色","绿色","红色","橙色","紫色"]
+    private let codes=["","000000","ffffff","0066cc","339900","cc0000","ff9900","663399"]
+    private let styles=["摄影","插画","极简","抽象","艺术","暗色","亮色","低亮度"]
+    private let terms=["photography","illustration","minimalism","abstract","art","dark","light","low light"]
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Wallhaven") {
+                    TextField("搜索作品或关键词",text:Binding(get:{selection.keyword ?? ""},set:{selection.keyword=$0}))
+                        .textInputAutocapitalization(.never)
+                    Menu("选择风格") {
+                        ForEach(styles.indices,id:\.self) { i in
+                            Button(styles[i]) { selection.keyword=terms[i] }
+                        }
+                    }
+                    Picker("颜色",selection:Binding(get:{selection.tint ?? ""},set:{selection.tint=$0})) {
+                        ForEach(colors.indices,id:\.self) { i in Text(colors[i]).tag(codes[i]) }
+                    }
+                }
+                Section("原图质量") {
+                    Toggle("保留至少 90% 画面",isOn:Binding(get:{selection.fit ?? false},set:{selection.fit=$0}))
+                    Toggle("无需放大即可铺满",isOn:Binding(get:{selection.native ?? false},set:{selection.native=$0}))
+                    TextField("最小长边（像素）",value:$selection.minimum,format:.number.grouping(.never)).keyboardType(.numberPad)
+                    HStack {
+                        ForEach([2048,3840,5120,7680],id:\.self) { edge in
+                            Button([2048:"2K",3840:"4K",5120:"5K",7680:"8K"][edge] ?? "") { selection.minimum=edge }.buttonStyle(.bordered)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("搜索与筛选")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction) {
+                    Button("重置") {
+                        selection.keyword=nil;selection.tint=nil;selection.minimum=nil
+                        selection.fit=false;selection.native=false;selection.highResolution=false
+                        settings.gallery=selection
+                        dismiss()
+                    }
+                }
+                ToolbarItem(placement:.confirmationAction) {
+                    Button("应用") {
+                        let size=displayPixels()
+                        selection.screenWidth=Int(size.width)
+                        selection.screenHeight=Int(size.height)
+                        selection.highResolution=false
+                        settings.gallery=selection
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}

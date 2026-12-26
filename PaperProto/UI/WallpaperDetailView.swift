@@ -19,6 +19,7 @@ struct WallpaperDetailView: View {
     @EnvironmentObject private var settings: SettingsStore
 
     @State private var mode: PreviewMode
+    @State private var focus:Double = 0.5
     @State private var controlsHidden = false
     @State private var activeSheet: ActiveSheet?
     @State private var saveState: WallpaperSaveState = .idle
@@ -54,6 +55,7 @@ struct WallpaperDetailView: View {
         self.photo = photo
         self.isModal = isModal
         _mode = State(initialValue: initialMode)
+        _focus = State(initialValue:UserDefaults.standard.object(forKey:"crop."+photo.id) as? Double ?? 0.5)
     }
 
     var body: some View {
@@ -67,6 +69,9 @@ struct WallpaperDetailView: View {
                     Color(hex: photo.color) ?? Color(white: 0.08)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
+                .offset(x:mode == .original ? 0 : (0.5-focus)*max(0,proxy.size.height*photo.aspectRatio-proxy.size.width),
+                        y:mode == .original ? 0 : (0.5-focus)*max(0,proxy.size.width/photo.aspectRatio-proxy.size.height))
+                .frame(width:proxy.size.width,height:proxy.size.height)
                 .clipped()
                 .overlay {
                     if mode != .original {
@@ -167,7 +172,13 @@ struct WallpaperDetailView: View {
     // MARK: - 壁纸内容
 
     private var previewControls: some View {
-        modePicker
+        VStack {
+            Slider(value:$focus,in:0...1,onEditingChanged:{ editing in
+                if !editing {UserDefaults.standard.set(focus,forKey:"crop."+photo.id)}
+            }).frame(width:200).padding(.horizontal).background(.ultraThinMaterial,in:Capsule())
+                .accessibilityLabel("预览裁剪位置")
+            modePicker
+        }
             .opacity(controlsHidden ? 0 : 1)
             .allowsHitTesting(!controlsHidden)
             .accessibilityHidden(controlsHidden)
@@ -247,7 +258,8 @@ struct WallpaperDetailView: View {
                     ResolutionBadge(tier: tier)
                 }
                 if let resolution = photo.resolutionText {
-                    Text(resolution)
+                    let size=displayPixels()
+                    Text("\(resolution) · \(Int(photo.retention(Int(size.width),Int(size.height))*100))%")
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .foregroundStyle(Lanyu.muted)
                         .padding(.horizontal, 8)

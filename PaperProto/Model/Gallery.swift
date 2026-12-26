@@ -56,8 +56,15 @@ struct GalleryFilter: Codable, Equatable {
     var format: WallpaperFormat = .portrait
     var highResolution = false
     var latest = false
+    var keyword: String?
+    var tint: String?
+    var minimum: Int?
+    var fit: Bool?
+    var native: Bool?
+    var screenWidth: Int?
+    var screenHeight: Int?
 
-    var activeSources: Set<GallerySource> { topic == .all ? sources : [.wallhaven] }
+    var activeSources: Set<GallerySource> { topic == .all && (keyword ?? "").isEmpty && (tint ?? "").isEmpty ? sources : [.wallhaven] }
 
     // 先迁移旧版单选项，再解码其余条件，避免升级后清掉用户的比例与清晰度。
     static func saved(_ data: Data) -> GalleryFilter? {
@@ -71,6 +78,11 @@ struct GalleryFilter: Codable, Equatable {
     }
 
     func matches(_ photo: PaperPhoto) -> Bool {
+        if let width=screenWidth, let height=screenHeight {
+            if fit == true && photo.retention(width,height)<0.9 { return false }
+            if native == true && ((photo.width ?? 0)<width || (photo.height ?? 0)<height) {return false}
+        }
+        if max(photo.width ?? 0,photo.height ?? 0) < (minimum ?? 0) {return false}
         if highResolution && photo.resolutionTier == nil { return false }
         switch format {
         case .any: return true
@@ -110,6 +122,8 @@ enum Gallery {
         for i in 0..<(pages.map { $0.entries.count }.max() ?? 0) {
             for page in pages where i < page.entries.count { entries.append(page.entries[i]) }
         }
+        var seen=Set<URL>()
+        entries=entries.filter { photo in photo.fullURL.map { seen.insert($0).inserted } ?? true }
         return PhotoPage(entries: entries, after: pages.contains { $0.after != nil } ? String(number + 1) : nil)
     }
 
@@ -187,7 +201,10 @@ enum Gallery {
         case .landscape: params.append(URLQueryItem(name: "ratios", value: "landscape"))
         case .ultrawide: params.append(URLQueryItem(name: "ratios", value: "21x9,32x9"))
         }
-        if filter.topic == .anime {
+        if let color=filter.tint,!color.isEmpty { params.append(URLQueryItem(name:"colors",value:color)) }
+        if let query=filter.keyword,!query.isEmpty {
+            params.append(URLQueryItem(name:"q",value:query))
+        } else if filter.topic == .anime {
             params.append(URLQueryItem(name: "categories", value: "010"))
         } else if filter.topic != .all {
             params.append(URLQueryItem(name: "q", value: filter.topic.keyword))

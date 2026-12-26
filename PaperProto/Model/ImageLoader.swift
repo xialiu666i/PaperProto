@@ -58,6 +58,7 @@ final class ImageLoader {
         if url.isFileURL {
             return try await Task.detached(priority:.utility) { try Data(contentsOf:url) }.value
         }
+        if let cached = await readDisk(diskURL(for:url)) {return cached}
         let (data, response) = try await session.data(from: url)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw URLError(.badServerResponse)

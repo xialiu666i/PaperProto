@@ -45,6 +45,15 @@ class GalleryTest {
         assertTrue(page.more)
     }
 
+    @Test fun strictFitAndCrossSourceDuplicates() {
+        val wide=Filter(format=Format.All, fit=true, native=true,screenW=3440,screenH=1440)
+        assertTrue(wide.matches(photo("wide",3840,1600)))
+        assertFalse(wide.matches(photo("small",1720,720)))
+        assertFalse(wide.matches(photo("cropped",3840,2160)))
+        val page=mixedPage(listOf(Page(listOf(photo("a"),photo("wh-b")),false)))
+        assertEquals(listOf("a"),page.photos.map {it.id})
+    }
+
     @Test fun releaseTagsUseNumericOrdering() {
         assertEquals("0.10.0", newerVersion("v0.10.0", "0.9.0"))
         assertNull(newerVersion("v0.9.1", "0.10.0"))

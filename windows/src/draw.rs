@@ -335,6 +335,9 @@ impl Canvas<'_> {
         }
     }
     pub fn image(&mut self, r: Rect, b: &Bitmap, fill: bool, radius: i32) {
+        self.focus_image(r, b, fill, radius, 0.5);
+    }
+    pub fn focus_image(&mut self, r: Rect, b: &Bitmap, fill: bool, radius: i32, focus: f32) {
         let Some(pixmap) = PixmapRef::from_bytes(&b.pixels, b.width as u32, b.height as u32) else {
             return;
         };
@@ -344,8 +347,8 @@ impl Canvas<'_> {
         let width = (b.width as f32 * factor).round() as i32;
         let height = (b.height as f32 * factor).round() as i32;
         let dest = Rect(
-            r.0 + (r.2 - width) / 2,
-            r.1 + (r.3 - height) / 2,
+            r.0 + ((r.2 - width) as f32 * focus).round() as i32,
+            r.1 + ((r.3 - height) as f32 * focus).round() as i32,
             width,
             height,
         );

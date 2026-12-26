@@ -51,7 +51,11 @@ class Library(private val prefs: SharedPreferences) {
 
     fun settings() = Settings(
         filter = Filter(sources("feed"), option("topic", Topic.All), option("format", Format.Portrait),
-            prefs.getBoolean("highRes", false), prefs.getBoolean("latest", false)),
+            prefs.getBoolean("highRes", false), prefs.getBoolean("latest", false),
+            prefs.getString("keyword","").orEmpty(),prefs.getString("color","").orEmpty(),prefs.getInt("edge",0),
+            prefs.getBoolean("fit",false),prefs.getBoolean("native",false),
+            android.content.res.Resources.getSystem().displayMetrics.widthPixels,
+            android.content.res.Resources.getSystem().displayMetrics.heightPixels),
         appearance = option("appearance", Appearance.System),
         followWallpaper = prefs.getBoolean("followWallpaper", true),
         useFavorites = prefs.getBoolean("useFavorites", false),
@@ -60,7 +64,10 @@ class Library(private val prefs: SharedPreferences) {
         screen = option("screen", Screen.Home),
         rotationFormat = option("rotationFormat", Format.Portrait),
         followFeed = prefs.getBoolean("followFeed", true),
-        rotationSources = sources("rotation")
+        rotationSources = sources("rotation"),
+        smart=prefs.getInt("smart",0),avoidDays=prefs.getInt("days",0),battery=prefs.getBoolean("battery",false),
+        unmetered=prefs.getBoolean("wifi",false),charge=prefs.getBoolean("charge",false),offline=prefs.getBoolean("offline",false),
+        prefetch=prefs.getBoolean("prefetch",false),different=prefs.getBoolean("different",false)
     )
 
     fun save(settings: Settings, resetPage: Boolean) {
@@ -71,6 +78,19 @@ class Library(private val prefs: SharedPreferences) {
             putString("format", filter.format.name)
             putBoolean("highRes", filter.highRes)
             putBoolean("latest", filter.latest)
+            putString("keyword",filter.keyword)
+            putString("color",filter.color)
+            putInt("edge",filter.edge)
+            putBoolean("fit",filter.fit)
+            putBoolean("native",filter.native)
+            putInt("smart",settings.smart)
+            putInt("days",settings.avoidDays)
+            putBoolean("wifi",settings.unmetered)
+            putBoolean("battery",settings.battery)
+            putBoolean("charge",settings.charge)
+            putBoolean("offline",settings.offline)
+            putBoolean("prefetch",settings.prefetch)
+            putBoolean("different",settings.different)
             putString("appearance", settings.appearance.name)
             putBoolean("followWallpaper", settings.followWallpaper)
             putBoolean("useFavorites", settings.useFavorites)
@@ -89,6 +109,9 @@ class Library(private val prefs: SharedPreferences) {
         set(value) = prefs.edit { putInt("startPage", value) }
 
     val favorites: List<Photo> get() = vault.photos("f:")
+
+    fun focus(id:String)=prefs.getFloat("crop.$id",.5f)
+    fun saveFocus(id:String,value:Float) = prefs.edit { putFloat("crop.$id",value.coerceIn(0f,1f)) }
 
     val recent get() = prefs.getString("recent", "").orEmpty().split(',').filter { it.isNotEmpty() }
 

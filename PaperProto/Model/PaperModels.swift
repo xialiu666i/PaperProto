@@ -34,6 +34,10 @@ struct PaperPhoto: Identifiable, Codable, Hashable {
     }
 
     /// 是否竖屏（高 > 宽）
+    func retention(_ w:Int,_ h:Int)->CGFloat {
+        let relative=aspectRatio*CGFloat(max(h,1))/CGFloat(max(w,1))
+        return min(relative,1/relative)
+    }
     var isPortrait: Bool {
         guard let width, let height, width > 0, height > 0 else { return false }
         return height > width

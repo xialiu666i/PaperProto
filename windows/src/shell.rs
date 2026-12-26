@@ -141,6 +141,8 @@ pub unsafe fn tray_menu(hwnd: HWND, paused: bool) -> i32 {
     }
     AppendMenuW(menu, MF_STRING, 1, w!("打开岚屿"));
     AppendMenuW(menu, MF_SEPARATOR, 0, null());
+    AppendMenuW(menu, MF_STRING, 6, w!("预览当前壁纸"));
+    AppendMenuW(menu, MF_STRING, 5, w!("恢复上一张"));
     AppendMenuW(menu, MF_STRING, 2, w!("立即换一张"));
     AppendMenuW(
         menu,

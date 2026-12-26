@@ -91,6 +91,22 @@ fun SettingsPage(model: LanyuModel, scroll: ScrollState, openCache: () -> Unit) 
                     loading = model.busy == "随机换图", onClick = model::rotate)
             }
         }
+        Section("轮换方案") {
+            Choice("按场景选图",Icons.Rounded.Schedule, settings.smart,listOf(0,1,2,3),
+                {listOf("使用图库","分时段","工作日与周末","系统深浅色")[it]}) {
+                model.change(settings.copy(smart=it,useFavorites=if(it>0) false else settings.useFavorites))
+            }
+            Choice("避免重复",Icons.Rounded.History,settings.avoidDays,listOf(0,7,30),
+                { if(it==0)"优先避开最近使用" else "$it 天" }) {model.change(settings.copy(avoidDays=it))}
+            if(settings.screen==Screen.Both) Toggle("桌面与锁屏使用不同图片",Icons.Rounded.Layers,settings.different) {
+                model.change(settings.copy(different=it))
+            }
+            Toggle("预下载下一张",Icons.Rounded.Download,settings.prefetch){model.change(settings.copy(prefetch=it))}
+            Toggle("离线时使用缓存",Icons.Rounded.Folder,settings.offline){model.change(settings.copy(offline=it))}
+            Toggle("仅不限流量网络",Icons.Rounded.Wifi,settings.unmetered){model.change(settings.copy(unmetered=it))}
+            Toggle("低电量暂停",Icons.Rounded.BatterySaver,settings.battery){model.change(settings.copy(battery=it))}
+            Toggle("仅充电时轮换",Icons.Rounded.Bolt,settings.charge){model.change(settings.copy(charge=it))}
+        }
         if (settings.automatic) {
             Text("首次更换在所选间隔后执行，省电模式下可能延迟。", fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
@@ -152,7 +168,7 @@ internal fun Option(title: String, icon: ImageVector, value: String, onClick: ()
 }
 
 @Composable
-private fun Toggle(title: String, icon: ImageVector, active: Boolean, update: (Boolean) -> Unit) {
+internal fun Toggle(title: String, icon: ImageVector, active: Boolean, update: (Boolean) -> Unit) {
     Option(title, icon, "", { update(!active) }) {
         Switch(active, null, colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primaryContainer, checkedThumbColor = Color.Black,
             uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -161,7 +177,7 @@ private fun Toggle(title: String, icon: ImageVector, active: Boolean, update: (B
 }
 
 @Composable
-private fun <T> Choice(title: String, icon: ImageVector, selected: T, values: List<T>,
+internal fun <T> Choice(title: String, icon: ImageVector, selected: T, values: List<T>,
                        label: (T) -> String, update: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Option(title, icon, label(selected), { open = true }) {

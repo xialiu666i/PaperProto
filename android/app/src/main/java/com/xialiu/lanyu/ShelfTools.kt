@@ -141,3 +141,34 @@ fun CloudSettings(model:LanyuModel) {
         }, enabled=!model.syncing){Text("保存并同步")}},dismissButton={TextButton({edit=false}) {Text("取消")}})
     }
 }
+
+@Composable
+fun SearchOptions(model:LanyuModel) {
+    val base=model.settings.filter
+    var dialog by remember {mutableStateOf(false)}
+    IconButton({dialog=true}) {Icon(Icons.Rounded.Search,"搜索和筛选")}
+    if(!dialog)return
+    var filter by remember {mutableStateOf(base)}
+    var edge by remember {mutableStateOf(if(base.edge==0)"" else base.edge.toString())}
+    val colors=mapOf("" to "不限","000000" to "黑","ffffff" to "白","0066cc" to "蓝","339900" to "绿","cc0000" to "红","ff9900" to "橙","663399" to "紫")
+    val styles=mapOf("" to "不限","photography" to "摄影","illustration" to "插画","minimalism" to "极简","abstract" to "抽象","art" to "艺术","dark" to "暗色","light" to "亮色","low light" to "低亮度")
+    AlertDialog({dialog=false},title={Text("搜索与筛选")},text={
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            OutlinedTextField(filter.keyword,{filter=filter.copy(keyword=it)},label={Text("关键词 · Wallhaven")},singleLine=true)
+            Choice("风格",Icons.Rounded.Style,filter.keyword,styles.keys.toList(),{styles[it]?:"自定义"}){filter=filter.copy(keyword=it)}
+            Choice("颜色",Icons.Rounded.Palette,filter.color,colors.keys.toList(),{colors[it].orEmpty()}){filter=filter.copy(color=it)}
+            OutlinedTextField(edge,{edge=it.filter(Char::isDigit).take(5)},label={Text("最小长边 · 像素")},singleLine=true)
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                listOf(2048,3840,5120,7680).forEach {px-> TextButton({edge=px.toString()}) { Text(if(px==3840)"4K" else if(px==7680)"8K" else "${px/1000}K") } }
+            }
+            Toggle("保留画面 ≥ 90%",Icons.Rounded.AspectRatio,filter.fit){filter=filter.copy(fit=it)}
+            Toggle("原图无需放大",Icons.Rounded.HighQuality,filter.native){filter=filter.copy(native=it)}
+        }
+    },confirmButton={TextButton({
+        model.change(model.settings.copy(filter=filter.copy(edge=edge.toIntOrNull()?:0,highRes=false)))
+        dialog=false
+    }){Text("应用")}},dismissButton={TextButton({
+        model.change(model.settings.copy(filter=base.copy(keyword="",edge=0,color="",fit=false,native=false,highRes=false)))
+        dialog=false
+    }){Text("重置")}})
+}

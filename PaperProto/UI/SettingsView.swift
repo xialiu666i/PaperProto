@@ -8,6 +8,10 @@ struct SettingsView: View {
     @EnvironmentObject private var updates: AppUpdates
     @StateObject private var cache = CacheLibraryStore.shared
 
+    @AppStorage("rotation.mode") private var smart = 0
+    @AppStorage("rotation.days") private var days = 0
+    @AppStorage("rotation.battery") private var savePower = false
+    @AppStorage("rotation.offline") private var offline = false
     @State private var showAutoSources = false
     @State private var showClearFavorites = false
     @State private var cacheSizeText = "…"
@@ -139,6 +143,19 @@ struct SettingsView: View {
             }
             .font(.subheadline.weight(.medium))
 
+            Picker("轮换方案",selection:$smart){
+                Text("原有图库").tag(0)
+                Text("晨光、极简、日落与星空").tag(1)
+                Text("工作日与周末").tag(2)
+                Text("跟随系统深浅色").tag(3)
+            }.onChange(of:smart){_,value in if value>0 {settings.randomSource = .online}}
+            Picker("避免重复",selection:$days) {
+                Text("优先选新图").tag(0)
+                Text("7 天").tag(7)
+                Text("30 天").tag(30)
+            }
+            Toggle("低电量模式暂停自动取图",isOn:$savePower)
+            Toggle("离线时尝试缓存",isOn:$offline)
             Button(action: addShortcut) {
                 Label("添加「岚屿 自动换壁纸」", systemImage: "plus")
                     .font(.subheadline.bold())

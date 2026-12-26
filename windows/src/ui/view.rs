@@ -155,7 +155,13 @@ impl Ui {
                 Random,
             );
             let filter = &self.settings.gallery;
-            let step = ((width - 245) / 8).clamp(44, 64);
+            let step = ((width - 323) / 8).clamp(48, 64);
+            c.button(
+                Rect(right - 317, 96, 67, 33),
+                "筛选",
+                filter.fit || filter.native || filter.min_edge > 0 || !filter.color.is_empty(),
+                FineFilter,
+            );
             for (i, (key, label)) in TOPICS.iter().enumerate() {
                 let tab = Rect(left + i as i32 * step - 9, 96, 48, 32);
                 let chosen = filter.topic == *key;
@@ -192,6 +198,16 @@ impl Ui {
                 Hd,
             );
             c.button(Rect(right - 55, 96, 55, 33), "最新", filter.latest, Latest);
+        } else if self.tab == 3 {
+            let right = left + width;
+            c.button(Rect(right - 324, 42, 100, 36), "轮换方案", false, Smart);
+            c.button(
+                Rect(right - 214, 42, 102, 36),
+                "桌面工具",
+                false,
+                DesktopTools,
+            );
+            c.button(Rect(right - 102, 42, 102, 36), "云端同步", false, Cloud);
         } else if self.tab == 1 {
             let right = left + width;
             c.button(Rect(left + 104, 42, 138, 36), &self.shelf, false, ShelfMenu);
@@ -411,11 +427,41 @@ impl Ui {
         c.hits.clear();
         c.boxed(Rect(0, 0, c.w, c.h), c.p.bg, 0);
         if let Some(b) = d.image.as_ref().or_else(|| self.thumbs.get(&d.photo.id)) {
-            c.image(Rect(24, 64, c.w - 48, c.h - 164), b, false, 12);
+            let area = Rect(24, 64, c.w - 48, c.h - 164);
+            if let Some(pos) = self
+                .settings
+                .extra
+                .get(&format!("crop.{}", d.photo.id))
+                .and_then(|n| n.as_u64())
+            {
+                let (sw, sh) = display_size();
+                let scale = (area.2 as f64 / sw as f64).min(area.3 as f64 / sh as f64);
+                let w = (sw as f64 * scale) as i32;
+                let h = (sh as f64 * scale) as i32;
+                let screen = Rect((c.w - w) / 2, area.1 + (area.3 - h) / 2, w, h);
+                c.focus_image(screen, b, true, 12, pos.min(100) as f32 / 100.);
+                c.overlay(
+                    screen,
+                    0x000000,
+                    12,
+                    (u32::from(self.settings.dim) * 255 / 100).min(255) as u8,
+                );
+                c.overlay(Rect(screen.0, screen.1 + h - 34, w, 34), 0x181a1d, 9, 199);
+                c.text(
+                    Rect(screen.0, screen.1 + h - 34, w, 34),
+                    "桌面预览",
+                    13,
+                    false,
+                    0xffffff,
+                    true,
+                );
+            } else {
+                c.image(area, b, false, 12);
+            }
         }
         if d.image.is_none() {
             c.text(
-                Rect(0, 13, c.w, 36),
+                Rect(412, 13, c.w - 564, 36),
                 if d.error {
                     "原图加载失败"
                 } else {
@@ -428,6 +474,13 @@ impl Ui {
             );
         }
         c.button(Rect(124, 13, 116, 36), "分组和屏蔽", false, Organize);
+        let (sw, sh) = display_size();
+        c.button(
+            Rect(254, 13, 151, 36),
+            &format!("预览裁剪 · {:.0}%", d.photo.retention(sw, sh) * 100.),
+            false,
+            Crop,
+        );
         let back = Rect(24, 13, 88, 36);
         if back.has(c.mouse) {
             c.boxed(back, c.p.hover, 8);

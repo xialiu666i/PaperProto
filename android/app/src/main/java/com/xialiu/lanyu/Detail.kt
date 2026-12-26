@@ -59,6 +59,9 @@ fun Detail(model: LanyuModel, photo: Photo, onBack: () -> Unit) {
     var failed by remember(photo) { mutableStateOf(false) }
     var attempt by remember(photo) { mutableIntStateOf(0) }
     val favorite = model.favorites.any { it.id == photo.id }
+    var focus by remember(photo.id) { mutableFloatStateOf(model.focus(photo)) }
+    val display=android.content.res.Resources.getSystem().displayMetrics
+    val fit=(photo.retention(display.widthPixels,display.heightPixels)*100).toInt()
     val immersive = preview != Preview.Original
     val compact = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 500.dp }
 
@@ -92,6 +95,7 @@ fun Detail(model: LanyuModel, photo: Photo, onBack: () -> Unit) {
                 if (!decoded) AsyncImage(photo.thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 original?.let { file ->
                     AsyncImage(file, photo.title, Modifier.fillMaxSize(), contentScale = scale,
+                        alignment=androidx.compose.ui.BiasAlignment(focus*2-1,focus*2-1),
                         onSuccess = { decoded = true }, onError = { failed = true })
                 }
             }
@@ -132,6 +136,13 @@ fun Detail(model: LanyuModel, photo: Photo, onBack: () -> Unit) {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding()
                 .padding(horizontal = 20.dp, vertical = if (compact) 6.dp else 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
+                if(immersive) {
+                    Column(Modifier.background(Glass,androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(horizontal=14.dp)) {
+                        Text("裁剪位置 · 保留 $fit%",color=Color.White,modifier=Modifier.padding(top=10.dp))
+                        Slider(focus,{focus=it},onValueChangeFinished={model.setFocus(photo,focus)})
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 Row(Modifier.clip(CircleShape).background(Glass).padding(4.dp)) {
                     for (mode in Preview.entries) {
                         val active = preview == mode
@@ -156,7 +167,7 @@ fun Detail(model: LanyuModel, photo: Photo, onBack: () -> Unit) {
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${photo.source.label}   ·   ${photo.resolution}",
+                                    Text("${photo.source.label}   ·   ${photo.resolution} · $fit%",
                                         color = Color.White.copy(alpha = .83f), fontSize = 14.sp)
                                     photo.tier?.let {
                                         Text("   $it", color = if (it == "5K") Lime else Color.White,

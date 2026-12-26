@@ -92,6 +92,10 @@ pub enum Action {
     Import,
     PreviousWallpaper,
     Keyword,
+    FineFilter,
+    Smart,
+    DesktopTools,
+    Crop,
     Answer(bool),
 }
 use Action::*;
@@ -617,6 +621,10 @@ impl Ui {
     }
     fn execute(&mut self, action: Action) -> Result<()> {
         match action {
+            FineFilter => self.fine_filter()?,
+            Smart => self.smart_menu()?,
+            DesktopTools => self.desktop_menu()?,
+            Crop => self.crop_menu()?,
             Organize => self.organize()?,
             ShelfMenu => self.shelf_menu()?,
             ShelfSearch => self.ask(Field::Search, &self.search.clone())?,
@@ -733,6 +741,8 @@ impl Ui {
                     self.save(|s| {
                         s.gallery.source = ids;
                         s.gallery.topic.clear();
+                        s.gallery.keyword.clear();
+                        s.gallery.color.clear();
                         s.start_cursor = None;
                     })?;
                     self.start_page(1, false);

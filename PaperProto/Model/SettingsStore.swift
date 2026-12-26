@@ -112,6 +112,25 @@ final class SettingsStore: ObservableObject {
         if let autoSources {
             filter.sources = autoSources
             filter.topic = .all
+            filter.keyword = nil
+            filter.tint = nil
+        }
+        let now=Date()
+        let calendar=Calendar.current
+        let hour=calendar.component(.hour,from:now)
+        if randomSource == .online {
+            switch UserDefaults.standard.integer(forKey:"rotation.mode") {
+            case 1:
+                switch hour {
+                case 6..<9:filter.keyword="sunrise"
+                case 9..<18:filter.keyword="minimalism"
+                case 18..<21:filter.keyword="sunset"
+                default:filter.keyword="night sky"
+                }
+            case 2:filter.keyword=calendar.isDateInWeekend(now) ? "nature":"minimalism"
+            case 3:filter.keyword=UITraitCollection.current.userInterfaceStyle == .dark ? "dark":"light"
+            default:break
+            }
         }
         filter.format = autoFormat
         return filter

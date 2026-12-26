@@ -5,6 +5,7 @@ struct HomeView: View {
     @Environment(\.wallpaperPalette) private var palette
     @EnvironmentObject private var settings: SettingsStore
     @StateObject private var viewModel = FeedViewModel()
+    @State private var showFilters = false
     @State private var showSources = false
     @State private var randomPhoto: PaperPhoto?
     @State private var isRandomLoading = false
@@ -23,6 +24,7 @@ struct HomeView: View {
             .navigationDestination(for: PaperPhoto.self) { photo in
                 WallpaperDetailView(photo: photo)
             }
+            .sheet(isPresented:$showFilters) { DiscoverFilters(selection:settings.gallery) }
             .task(id: settings.gallery) {
                 await viewModel.load(settings.gallery)
                 // 调试用：PAPER_DEMO=refresh 启动后自动触发两次下拉刷新逻辑
@@ -62,6 +64,9 @@ struct HomeView: View {
             HStack {
                 BrandLabel().fixedSize()
                 Spacer()
+                Button { showFilters = true } label: {
+                    Image(systemName:"magnifyingglass").padding(10).background(Lanyu.surface,in:Circle())
+                }.accessibilityLabel("搜索与筛选")
                 Button(action: openRandom) {
                     Label("随机一张", systemImage: "shuffle")
                         .font(.subheadline.bold())
@@ -85,6 +90,8 @@ struct HomeView: View {
                         let selected = settings.gallery.topic == topic
                         Button {
                             Haptics.tap()
+                            settings.gallery.keyword = nil
+                            settings.gallery.tint = nil
                             settings.gallery.topic = topic
                         } label: {
                             Text(topic.rawValue)
@@ -165,6 +172,7 @@ struct HomeView: View {
 struct FeedGridView: View {
     @Environment(\.wallpaperPalette) private var palette
     @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var library: LibraryStore
     @ObservedObject var viewModel: FeedViewModel
 
     var body: some View {
@@ -178,7 +186,7 @@ struct FeedGridView: View {
             HStack(alignment: .top, spacing: 10) {
                 ForEach(0..<(settings.gallery.format == .ultrawide ? 1 : 2), id: \.self) { index in
                     LazyVStack(spacing: 10) {
-                        ForEach(settings.gallery.format == .ultrawide ? viewModel.photos : viewModel.columns[index]) { photo in
+                        ForEach((settings.gallery.format == .ultrawide ? viewModel.photos : viewModel.columns[index]).filter { !library.blocked($0) }) { photo in
                             NavigationLink(value: photo) {
                                 WallpaperCell(photo: photo, panoramic: settings.gallery.format == .ultrawide)
                             }

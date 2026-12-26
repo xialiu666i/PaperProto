@@ -126,6 +126,7 @@ private fun DiscoverHeader(model: LanyuModel) {
             Spacer(Modifier.width(10.dp))
             Text("岚屿", fontSize = 27.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
+            SearchOptions(model)
             AccentButton("随机一张", Icons.Rounded.Shuffle, loading = model.shuffling, onClick = model::shuffle)
         }
         Row(Modifier.padding(top = 17.dp).horizontalScroll(rememberScrollState()),
@@ -133,7 +134,7 @@ private fun DiscoverHeader(model: LanyuModel) {
             for (topic in Topic.entries) {
                 val active = filter.topic == topic
                 Box(Modifier.clip(CircleShape).background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
-                    .semantics { selected = active }.clickable { change(filter.copy(topic = topic)) }
+                    .semantics { selected = active }.clickable { change(filter.copy(topic = topic, keyword="",color="")) }
                     .height(39.dp).padding(horizontal = 17.dp), contentAlignment = Alignment.Center) {
                     Text(topic.label, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         color = if (active) Color.Black else MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
@@ -164,7 +165,7 @@ private fun DiscoverHeader(model: LanyuModel) {
         }
     }
     if (sources) SourceSheet(model.gallery, filter.sources, onDismiss = { sources = false }) {
-        change(filter.copy(sources = it, topic = Topic.All))
+        change(filter.copy(sources = it, topic = Topic.All,keyword="",color=""))
         sources = false
     }
 }

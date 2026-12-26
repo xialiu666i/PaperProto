@@ -109,6 +109,8 @@ struct SourcePicker: View {
                             var filter = settings.gallery
                             filter.sources = chosen
                             filter.topic = .all
+                            filter.keyword=nil
+                            filter.tint=nil
                             settings.gallery = filter
                         }
                         dismiss()

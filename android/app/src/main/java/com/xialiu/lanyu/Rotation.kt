@@ -25,7 +25,7 @@ suspend fun LanyuApp.candidates(filter: Filter, favorites: Boolean): List<Photo>
     val result=try {
         gallery.page(filter, 1, random = true).photos
     } catch (e: IOException) {
-        if (filter.topic != Topic.All) throw e
+        if (filter.topic != Topic.All || filter.keyword.isNotEmpty() || filter.color.isNotEmpty()) throw e
         Log.w("Lanyu", "在线随机失败，尝试匹配的收藏")
         library.favorites.filter { it.source in filter.active && filter.matches(it) }.shuffled().ifEmpty { throw e }
     }
@@ -34,7 +34,25 @@ suspend fun LanyuApp.candidates(filter: Filter, favorites: Boolean): List<Photo>
 
 suspend fun LanyuApp.rotate(settings: Settings): Boolean {
     val recent = library.recent
-    val choices = candidates(settings.rotationFilter, settings.useFavorites)
+    val now=java.time.LocalDateTime.now()
+    val dark=(resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES
+    val keyword=when(settings.smart) {
+        1-> when(now.hour) { in 6..8->"sunrise"; in 9..17->"minimalism"; in 18..20->"sunset"; else->"night sky" }
+        2-> if(now.dayOfWeek.value>5)"nature" else "minimalism"
+        3-> if(dark)"dark" else "light"
+        else->settings.rotationFilter.keyword
+    }
+    val filter=settings.rotationFilter.copy(keyword=keyword)
+    val cutoff=System.currentTimeMillis()-settings.avoidDays*86_400_000L
+    val skipped=library.vault.entries("h:").filter { it.second.getLong("at")>cutoff }
+        .mapNotNull {it.second.optJSONObject("photo")?.text("id")}.toSet()
+    val pool=try {
+        candidates(filter,settings.useFavorites)
+    } catch (e:IOException) {
+        if(!settings.offline || settings.useFavorites || keyword.isNotBlank() || filter.topic!=Topic.All) throw e
+        images.info().photos.filter { it.source in filter.active && filter.matches(it) }
+    }
+    val choices=pool.filterNot { it.id in skipped || library.vault.active("b:"+it.id) }
     if (choices.isEmpty()) return false
     // 先尝试未用过的壁纸。收藏很少时从最久未使用的开始，防止用尽后停止轮换。
     val ordered = choices.sortedBy { photo ->
@@ -50,7 +68,14 @@ suspend fun LanyuApp.rotate(settings: Settings): Boolean {
             continue
         }
         currentCoroutineContext().ensureActive()
-        images.apply(photo, settings.screen)
+        val split=settings.screen==Screen.Both && settings.different
+        images.apply(photo, if(split) Screen.Home else settings.screen)
+        val next=ordered.firstOrNull {it.id!=photo.id}
+        if(next!=null && (split || settings.prefetch)) {
+            try {
+                if(split) images.apply(next,Screen.Lock) else images.original(next)
+            } catch(e:IOException) {Log.w("Lanyu","第二张壁纸不可用")}
+        }
         return true
     }
     throw IOException("候选壁纸下载失败")
@@ -86,9 +111,14 @@ class RotationWorker(context: Context, params: WorkerParameters) : CoroutineWork
             // 第一次到期再换图，调整间隔时重置倒计时，避免重复创建任务。
             val builder = PeriodicWorkRequestBuilder<RotationWorker>(interval, TimeUnit.MINUTES)
                 .setInitialDelay(interval, TimeUnit.MINUTES)
+            val constraints = Constraints.Builder()
+                .setRequiresBatteryNotLow(settings.battery)
+                .setRequiresCharging(settings.charge)
             if (!settings.useFavorites) {
-                builder.setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                if(settings.unmetered) constraints.setRequiredNetworkType(NetworkType.UNMETERED)
+                else if(!settings.offline) constraints.setRequiredNetworkType(NetworkType.CONNECTED)
             }
+            builder.setConstraints(constraints.build())
             manager.enqueueUniquePeriodicWork(TASK, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, builder.build())
             Log.i("Lanyu", "启用定时换壁纸 间隔=$interval 分钟，收藏=${settings.useFavorites}")
         }

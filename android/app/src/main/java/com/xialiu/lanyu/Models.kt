@@ -41,6 +41,10 @@ data class Photo(
         else -> Source.Photo
     }
     val ratio get() = width.toFloat() / height
+    fun retention(sw:Int,sh:Int):Float {
+        val relative=ratio*sh.coerceAtLeast(1)/sw.coerceAtLeast(1)
+        return minOf(relative,1f/relative)
+    }
     val resolution get() = "$width × $height"
     val tier get() = when {
         maxOf(width, height) >= 5120 -> "5K"
@@ -54,13 +58,23 @@ data class Filter(
     val topic: Topic = Topic.All,
     val format: Format = Format.Portrait,
     val highRes: Boolean = false,
-    val latest: Boolean = false
+    val latest: Boolean = false,
+    val keyword:String="",
+    val color:String="",
+    val edge:Int=0,
+    val fit:Boolean=false,
+    val native:Boolean=false,
+    val screenW:Int=0,
+    val screenH:Int=0
 ) {
     // 主题只临时切到 Wallhaven，回到“全部”时恢复原来的勾选。
-    val active get() = if (topic == Topic.All) sources else setOf(Source.Wallhaven)
+    val active get() = if (topic == Topic.All && keyword.isBlank() && color.isEmpty()) sources else setOf(Source.Wallhaven)
 
     fun matches(photo: Photo): Boolean {
         if (photo.width <= 0 || photo.height <= 0 || (highRes && photo.tier == null)) return false
+        if(maxOf(photo.width,photo.height)<edge)return false
+        if(native && (photo.width<screenW || photo.height<screenH))return false
+        if(fit && screenW>0 && screenH>0 && photo.retention(screenW,screenH)<.9f)return false
         return when (format) {
             Format.All -> true
             Format.Portrait -> photo.height > photo.width
@@ -80,11 +94,20 @@ data class Settings(
     val screen: Screen = Screen.Home,
     val rotationFormat: Format = Format.Portrait,
     val followFeed: Boolean = true,
-    val rotationSources: Set<Source> = Source.entries.toSet()
+    val rotationSources: Set<Source> = Source.entries.toSet(),
+    val smart:Int=0,
+    val avoidDays:Int=0,
+    val unmetered:Boolean=false,
+    val battery:Boolean=false,
+    val charge:Boolean=false,
+    val offline:Boolean=false,
+    val prefetch:Boolean=false,
+    val different:Boolean=false
 ) {
     // 单独配置轮换时保留清晰度，但清除发现页主题，以免覆盖轮换图库。
     val rotationFilter get() = filter.copy(
         format = rotationFormat,
+        keyword=if(followFeed) filter.keyword else "",color=if(followFeed) filter.color else "",
         sources = if (followFeed) filter.sources else rotationSources,
         topic = if (followFeed) filter.topic else Topic.All
     )
@@ -98,5 +121,7 @@ fun mixedPage(pages: List<Page>): Page {
             for (page in pages) page.photos.getOrNull(index)?.let { add(it) }
         }
     }
-    return Page(photos.distinctBy { it.id }, pages.any { it.more })
+    // 只在不同图库之间折叠相同原图，同源条目仍以稳定 ID 为准。
+    val origin=mutableMapOf<String,Source>()
+    return Page(photos.distinctBy { it.id }.filter { origin.getOrPut(it.full){it.source}==it.source }, pages.any { it.more })
 }

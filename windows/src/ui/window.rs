@@ -632,6 +632,9 @@ pub fn run() -> Result<()> {
         )?;
         APP.with(|slot| *slot.borrow_mut() = Some(ui));
         ShowWindow(hwnd, show);
+        if std::env::args().nth(2).as_deref() == Some("current") {
+            post(hwnd, SHOW_CURRENT, 0);
+        }
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             // GetMessage 同时取出 COM 辅助窗口和线程消息，避免把同号消息当成图库操作。
@@ -681,6 +684,7 @@ pub fn run() -> Result<()> {
                     | WM_LBUTTONUP
                     | WM_MOUSEWHEEL
                     | WM_KEYDOWN
+                    | SHOW_CURRENT
                     | READY
                     | THEME
                     | UPDATED
@@ -692,6 +696,17 @@ pub fn run() -> Result<()> {
                     let mut borrow = slot.borrow_mut();
                     let ui = borrow.as_mut().unwrap();
                     match msg.message {
+                        SHOW_CURRENT => {
+                            if let Ok(v) = vault::load() {
+                                if let Some(photo) =
+                                    v.photos(&format!("h:{}:", v.device), true).first()
+                                {
+                                    ui.open(photo.clone(), None);
+                                } else {
+                                    ui.notify("还没有换图记录");
+                                }
+                            }
+                        }
                         READY => {
                             while let Ok(event) = rx.try_recv() {
                                 ui.event(event);

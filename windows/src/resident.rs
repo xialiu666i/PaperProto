@@ -11,7 +11,15 @@ use windows_sys::{
     Win32::{
         Foundation::*,
         System::{LibraryLoader::GetModuleHandleW, Threading::*},
-        UI::{HiDpi::*, WindowsAndMessaging::*},
+        UI::{
+            HiDpi::*,
+            Input::KeyboardAndMouse::*,
+            Shell::{
+                SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE,
+                QUNS_RUNNING_D3D_FULL_SCREEN,
+            },
+            WindowsAndMessaging::*,
+        },
     },
 };
 
@@ -30,6 +38,7 @@ pub const UPDATED: u32 = WM_APP + 9;
 const REFRESH_ICONS: u32 = WM_APP + 10;
 pub const READY: u32 = WM_APP + 11;
 pub const IPC_ROTATE_STARTED: u32 = WM_APP + 12;
+pub const SHOW_CURRENT: u32 = WM_APP + 14;
 
 pub fn post(hwnd: HWND, msg: u32, value: usize) {
     if !hwnd.is_null() {
@@ -212,6 +221,21 @@ impl Scheduler {
     }
 }
 
+unsafe fn register_keys(hwnd: HWND, enabled: bool) {
+    for (id, key) in [(101, VK_RIGHT), (102, VK_LEFT)] {
+        UnregisterHotKey(hwnd, id);
+        if enabled
+            && RegisterHotKey(hwnd, id, MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, key as u32) == 0
+        {
+            log("全局快捷键已被占用");
+        }
+    }
+}
+fn previous() {
+    if let Err(e) = env::current_exe().and_then(|exe| Command::new(exe).arg("--previous").spawn()) {
+        log(&format!("恢复上一张失败：{e}"));
+    }
+}
 pub fn run(background: bool) -> Result<()> {
     let Some(_guard) = instance(w!("Local\\PaperProto.Windows.SingleInstance"))? else {
         if !background {
@@ -232,6 +256,8 @@ pub fn run(background: bool) -> Result<()> {
             log(&format!("自启路径同步失败：{e}"));
         }
     }
+    let login = s.login_change && !s.auto_change_paused;
+    let keys = s.hotkeys;
     drop(s);
     unsafe {
         let hwnd = create(
@@ -255,6 +281,10 @@ pub fn run(background: bool) -> Result<()> {
             retry: None,
         };
         scheduler.schedule();
+        register_keys(hwnd, keys);
+        if background && login {
+            scheduler.start(true);
+        }
         if !background {
             open_ui();
         }
@@ -272,7 +302,23 @@ pub fn run(background: bool) -> Result<()> {
                 continue;
             }
             match msg.message {
-                WM_TIMER if msg.wParam == 1 => scheduler.start(false),
+                WM_HOTKEY if msg.wParam == 101 => scheduler.start(true),
+                WM_HOTKEY if msg.wParam == 102 => previous(),
+                WM_TIMER if msg.wParam == 1 => {
+                    let mut state = 0;
+                    if data::settings().is_ok_and(|s| s.pause_fullscreen)
+                        && SHQueryUserNotificationState(&mut state) >= 0
+                        && matches!(
+                            state,
+                            QUNS_BUSY | QUNS_PRESENTATION_MODE | QUNS_RUNNING_D3D_FULL_SCREEN
+                        )
+                    {
+                        SetTimer(hwnd, 1, 120_000, None);
+                        log("全屏应用使用中，两分钟后重新检查");
+                    } else {
+                        scheduler.start(false);
+                    }
+                }
                 WM_TIMER if msg.wParam == 2 => {
                     KillTimer(hwnd, 2);
                     version = shell::tray(hwnd, icons.small, CALLBACK);
@@ -282,6 +328,9 @@ pub fn run(background: bool) -> Result<()> {
                 }
                 OPEN => open_ui(),
                 RELOAD => {
+                    if let Ok(s) = data::settings() {
+                        register_keys(hwnd, s.hotkeys);
+                    }
                     scheduler.schedule();
                     tell_ui(UPDATED, 0);
                 }
@@ -326,6 +375,17 @@ pub fn run(background: bool) -> Result<()> {
                                 post(hwnd, RELOAD, 0);
                             }
                             4 => break,
+                            5 => previous(),
+                            6 => {
+                                if FindWindowW(WINDOW, null()).is_null() {
+                                    if let Ok(exe) = env::current_exe() {
+                                        let _ = Command::new(exe).args(["--ui", "current"]).spawn();
+                                    }
+                                } else {
+                                    open_ui();
+                                    tell_ui(SHOW_CURRENT, 0);
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -378,6 +438,16 @@ pub fn apply_selected(photo: &data::Photo) -> Result<()> {
 pub fn start() -> Result<()> {
     let args: Vec<String> = env::args().collect();
     let mode = args.get(1).map(String::as_str).unwrap_or("");
+    if mode == "--previous" {
+        let state = crate::vault::load()?;
+        let history = state.photos(&format!("h:{}:", state.device), true);
+        let item = history
+            .get(1)
+            .ok_or_else(|| anyhow::anyhow!("还没有上一张壁纸"))?;
+        system::set_photo(item, None)?;
+        tray_command(RELOAD);
+        return Ok(());
+    }
     if mode == "--apply" {
         let photo = serde_json::from_reader(std::io::stdin().lock())?;
         if let Err(e) = system::set_photo(&photo, None) {
@@ -394,6 +464,9 @@ pub fn start() -> Result<()> {
         return Ok(());
     }
     if matches!(mode, "--rotate" | "--now") {
+        unsafe {
+            SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        }
         unsafe {
             SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
         }

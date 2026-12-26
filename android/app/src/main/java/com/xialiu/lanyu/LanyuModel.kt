@@ -22,6 +22,8 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
     val gallery = app.gallery
     val cloud = app.cloud
     val vault = library.vault
+    fun focus(photo:Photo)=library.focus(photo.id)
+    fun setFocus(photo:Photo,value:Float)=library.saveFocus(photo.id,value)
     var shelf by mutableStateOf("全部")
     var query by mutableStateOf("")
     var revision by mutableStateOf(0)
@@ -139,7 +141,7 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
         library.save(new, reset)
         settings = new
         if (old.automatic != new.automatic || (new.automatic &&
-                (old.minutes != new.minutes || old.useFavorites != new.useFavorites))) {
+                (old.minutes != new.minutes || old.useFavorites != new.useFavorites || old.battery!=new.battery || old.charge!=new.charge || old.unmetered!=new.unmetered || old.offline!=new.offline))) {
             RotationWorker.schedule(app, new)
         }
         if (reset || old.useFavorites != new.useFavorites) {

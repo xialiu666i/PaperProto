@@ -5,9 +5,11 @@ import Foundation
 enum WallpaperIntentError: Error, CustomLocalizedStringResourceConvertible {
     case noWallpaper
     case emptyFavorites
+    case lowPower
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
+        case .lowPower: return "低电量模式，已暂停自动取图"
         case .noWallpaper:
             return "没取到随机壁纸，请检查网络后重试"
         case .emptyFavorites:
@@ -29,12 +31,15 @@ struct RandomWallpaperIntent: AppIntent {
     static var openAppWhenRun: Bool { false }
 
     func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> & ProvidesDialog {
+        if UserDefaults.standard.bool(forKey:"rotation.battery") && ProcessInfo.processInfo.isLowPowerModeEnabled {
+            throw WallpaperIntentError.lowPower
+        }
         let options = await MainActor.run {
             (filter: SettingsStore.shared.rotationFilter,
              useFavorites: SettingsStore.shared.randomSource == .favorites)
         }
 
-        let photo = try await RandomPicker.pick(filter: options.filter, useFavorites: options.useFavorites)
+        let photo = try await RandomPicker.pick(filter: options.filter, useFavorites: options.useFavorites, rotation:true)
         guard let photo, let url = photo.fullURL ?? photo.previewURL else {
             throw options.useFavorites ? WallpaperIntentError.emptyFavorites : WallpaperIntentError.noWallpaper
         }

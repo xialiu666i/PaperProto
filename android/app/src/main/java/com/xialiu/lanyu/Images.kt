@@ -194,7 +194,7 @@ class Images(private val app: LanyuApp) {
         val file = original(photo)
         val image = bounds(file)
         val display = Resources.getSystem().displayMetrics
-        val crop = cropRect(image.outWidth, image.outHeight, display.widthPixels, display.heightPixels)
+        val crop = cropRect(image.outWidth, image.outHeight, display.widthPixels, display.heightPixels, app.library.focus(photo.id))
         val flags = when (screen) {
             Screen.Home -> WallpaperManager.FLAG_SYSTEM
             Screen.Lock -> WallpaperManager.FLAG_LOCK
@@ -212,11 +212,11 @@ class Images(private val app: LanyuApp) {
     }
 }
 
-private fun cropRect(width: Int, height: Int, screenWidth: Int, screenHeight: Int): Rect {
+private fun cropRect(width: Int, height: Int, screenWidth: Int, screenHeight: Int, focus: Float): Rect {
     val ratio = screenWidth.toDouble() / screenHeight
     val w = (height * ratio).roundToInt().coerceIn(1, width)
     val h = (width / ratio).roundToInt().coerceIn(1, height)
-    val left = (width - w) / 2
-    val top = (height - h) / 2
+    val left = ((width - w)*focus).roundToInt()
+    val top = ((height - h)*focus).roundToInt()
     return Rect(left, top, left + w, top + h)
 }

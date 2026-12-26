@@ -212,12 +212,13 @@ class Gallery(private val context: Context) {
             Format.Landscape -> "&ratios=landscape"
             Format.UltraWide -> "&ratios=21x9,32x9"
         }
-        val topic = when (filter.topic) {
+        val color=if(filter.color.isEmpty()) "" else "&colors="+filter.color
+        val topic = if (filter.keyword.isNotBlank()) "&q="+android.net.Uri.encode(filter.keyword) else when (filter.topic) {
             Topic.All -> ""
             Topic.Anime -> "&categories=010"
             else -> "&q=${filter.topic.keyword}"
         }
-        val data = document("https://wallhaven.cc/api/v1/search?purity=100&sorting=$sort$ratio$topic&page=$page")
+        val data = document("https://wallhaven.cc/api/v1/search?purity=100&sorting=$sort$ratio$topic$color&page=$page")
         val photos = data.getJSONArray("data").objects().mapNotNull { row ->
             val id = row.text("id")
             if (row.text("purity") != "sfw" || id.isEmpty() || row.text("path").isEmpty()) return@mapNotNull null

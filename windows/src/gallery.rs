@@ -118,6 +118,9 @@ fn wallhaven(filter: &Filter, format: &str, page: u32, random: bool, screen: f64
     if !ratio.is_empty() {
         req = req.query("ratios", ratio);
     }
+    if !filter.color.is_empty() {
+        req = req.query("colors", &filter.color);
+    }
     if !filter.keyword.is_empty() {
         req = req.query("q", &filter.keyword);
     } else if filter.topic == "anime" {
@@ -368,7 +371,7 @@ fn choose(mut list: Vec<Photo>, history: &[String]) -> Option<Photo> {
     fastrand::choice(list)
 }
 pub fn pick(s: &Settings, rotate: bool, screen: f64) -> Result<Photo> {
-    let filter = if rotate {
+    let mut filter = if rotate {
         s.rotation_filter()
     } else {
         s.gallery.clone()
@@ -378,9 +381,47 @@ pub fn pick(s: &Settings, rotate: bool, screen: f64) -> Result<Photo> {
     } else {
         &s.feed_orientation
     };
-    let history = if rotate { s.history.as_slice() } else { &[] };
-    let mut ids = filter.sources();
     let vault = crate::vault::load()?;
+    let mut excluded = Vec::new();
+    if rotate && s.avoid_days > 0 {
+        let cutoff = chrono::Utc::now().timestamp_millis() - s.avoid_days.min(365) * 86_400_000;
+        excluded = vault
+            .rows("h:", true)
+            .into_iter()
+            .filter(|(_, r)| r.at >= cutoff)
+            .filter_map(|(_, r)| r.photo.as_ref().map(|p| p.id.clone()))
+            .collect();
+    }
+    if rotate && !s.smart.is_empty() && s.random_source != "favorites" {
+        use chrono::{Datelike, Timelike};
+        let now = chrono::Local::now();
+        #[cfg(not(windows))]
+        let night = !(6..21).contains(&now.hour());
+        let keyword = match s.smart.as_str() {
+            "time" => match now.hour() {
+                6..=8 => "sunrise",
+                9..=17 => "minimalism",
+                18..=20 => "sunset",
+                _ => "night sky",
+            },
+            "week" if now.weekday().number_from_monday() > 5 => "nature",
+            "week" => "minimalism",
+            "dark" => {
+                #[cfg(windows)]
+                let night = crate::system::dark(&Settings::default());
+                if night {
+                    "dark"
+                } else {
+                    "light"
+                }
+            }
+            _ => "",
+        };
+        filter.keyword = keyword.to_owned();
+    }
+    let history = if rotate { s.history.as_slice() } else { &[] };
+    let allowed = |p: &Photo| !vault.blocked(p) && !excluded.contains(&p.id);
+    let mut ids = filter.sources();
     let favorites_only = s.random_source == "favorites";
     if !favorites_only {
         // 后台每次打乱选中的源，找到新候选就停止，避免一次轮换唤醒六个请求和解码器。
@@ -400,7 +441,7 @@ pub fn pick(s: &Settings, rotate: bool, screen: f64) -> Result<Photo> {
                     matches = p.photos;
                 }
             }
-            matches.retain(|p| !vault.blocked(p));
+            matches.retain(allowed);
             if let Some(p) = choose(matches, history) {
                 if !history.contains(&p.id) {
                     return Ok(p);
@@ -412,11 +453,20 @@ pub fn pick(s: &Settings, rotate: bool, screen: f64) -> Result<Photo> {
             return Ok(p);
         }
     }
-    let list = vault
-        .pool()
+    let mut pool = vault.pool();
+    if s.offline && !favorites_only && filter.keyword.is_empty() && filter.topic.is_empty() {
+        pool.extend(
+            cached()?
+                .into_iter()
+                .map(|entry| entry.photo)
+                .filter(|p| p.file(&s.root(), false).exists()),
+        );
+    }
+    let list = pool
         .into_iter()
         .filter(|p| {
-            p.matches(&filter, format, screen)
+            allowed(p)
+                && p.matches(&filter, format, screen)
                 && (favorites_only
                     || (filter.topic.is_empty()
                         && filter.keyword.is_empty()

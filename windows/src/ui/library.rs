@@ -10,6 +10,7 @@ pub(super) enum Field {
     Password,
     Device,
     Keyword,
+    Edge,
 }
 
 pub(super) struct Prompt {
@@ -29,6 +30,7 @@ impl Drop for Prompt {
 impl Ui {
     pub(super) fn ask(&mut self, field: Field, initial: &str) -> Result<()> {
         let label = match field {
+            Field::Edge => "自定义最小长边（像素，0 表示不限）",
             Field::Group => "新建收藏夹",
             Field::Search => "搜索标题、作者、分辨率或来源",
             Field::Server => "WebDAV 或岚屿服务 · HTTPS 目录地址",
@@ -141,6 +143,13 @@ impl Ui {
                 self.search = value.to_lowercase();
                 self.update_shelf()?;
                 self.offset = 0;
+            }
+            Field::Edge => {
+                let edge = value
+                    .parse::<u32>()
+                    .map_err(|_| anyhow::anyhow!("请输入像素数"))?;
+                self.save(|s| s.gallery.min_edge = edge)?;
+                self.start_page(1, false);
             }
             Field::Keyword => {
                 self.save(|s| {
@@ -388,5 +397,170 @@ impl Ui {
             })?;
             Ok(format!("已导入 {} 张本地壁纸", items.len()))
         });
+    }
+}
+
+fn option(active: bool, label: &str) -> String {
+    format!("{}  {label}", if active { "✓" } else { "  " })
+}
+
+impl Ui {
+    pub(super) fn fine_filter(&mut self) -> Result<()> {
+        let f = &self.settings.gallery;
+        let (w, h) = display_size();
+        let mut choices = vec![
+            option(f.fit, &format!("保留至少 90% 画面 · {w} × {h}")),
+            option(f.native, "原图无需放大"),
+        ];
+        let limits = [0, 2048, 3840, 5120, 7680];
+        for (limit, label) in limits
+            .iter()
+            .zip(["不限分辨率", "2K+", "4K+", "5K+", "8K+"])
+        {
+            choices.push(option(*limit == f.min_edge && !f.high_resolution, label));
+        }
+        choices.push(format!("自定义长边…   {} px", f.min_edge));
+        let colors = [
+            ("", "不限颜色"),
+            ("000000", "黑色"),
+            ("ffffff", "白色"),
+            ("0066cc", "蓝色"),
+            ("339900", "绿色"),
+            ("cc0000", "红色"),
+            ("ff9900", "橙色"),
+            ("663399", "紫色"),
+        ];
+        for (value, label) in colors {
+            choices.push(option(value == f.color, label));
+        }
+        let styles = [
+            ("", "不限风格"),
+            ("photography", "摄影"),
+            ("illustration", "插画"),
+            ("minimalism", "极简"),
+            ("abstract", "抽象"),
+            ("art", "艺术"),
+            ("dark", "暗色"),
+            ("light", "亮色"),
+            ("low light", "低亮度"),
+        ];
+        for (value, label) in styles {
+            choices.push(option(value == f.keyword, label));
+        }
+        let Some(i) = menu(self.hwnd, &choices, None) else {
+            return Ok(());
+        };
+        if i == 7 {
+            return self.ask(Field::Edge, &f.min_edge.to_string());
+        }
+        self.save(|s| {
+            let f = &mut s.gallery;
+            match i {
+                0 => f.fit = !f.fit,
+                1 => f.native = !f.native,
+                2..=6 => {
+                    f.min_edge = limits[i - 2];
+                    f.high_resolution = false;
+                }
+                8..=15 => f.color = colors[i - 8].0.to_owned(),
+                _ => f.keyword = styles[i - 16].0.to_owned(),
+            }
+            s.start_cursor = None;
+        })?;
+        self.start_page(1, false);
+        Ok(())
+    }
+    pub(super) fn smart_menu(&mut self) -> Result<()> {
+        let s = &self.settings;
+        let mut choices = vec![
+            option(s.smart.is_empty(), "按已有图库轮换"),
+            option(s.smart == "time", "分时 · 晨光 / 极简 / 日落 / 星空"),
+            option(s.smart == "week", "工作日极简，周末自然"),
+            option(s.smart == "dark", "跟随系统深浅色"),
+            option(s.avoid_days == 0, "优先避开最近 50 张"),
+            option(s.avoid_days == 7, "7 天内不重复"),
+            option(s.avoid_days == 30, "30 天内不重复"),
+            option(s.login_change, "每次登录换一张"),
+            option(s.pause_fullscreen, "游戏全屏或演示时暂停"),
+            option(s.offline, "离线时使用缓存"),
+            option(s.prefetch, "预下载下一张"),
+        ];
+        choices.push("轮换指定收藏夹…".into());
+        let Some(i) = menu(self.hwnd, &choices, None) else {
+            return Ok(());
+        };
+        if i == 11 {
+            self.execute(Tab(1))?;
+            return self.shelf_menu();
+        }
+        self.save(|s| match i {
+            0..=3 => {
+                s.smart = ["", "time", "week", "dark"][i].into();
+                if i > 0 {
+                    s.random_source = "online".into();
+                }
+            }
+            4..=6 => s.avoid_days = [0, 7, 30][i - 4],
+            7 => s.login_change = !s.login_change,
+            8 => s.pause_fullscreen = !s.pause_fullscreen,
+            9 => s.offline = !s.offline,
+            _ => s.prefetch = !s.prefetch,
+        })
+    }
+    pub(super) fn desktop_menu(&mut self) -> Result<()> {
+        let s = &self.settings;
+        let choices = [
+            option(s.hotkeys, "Ctrl + Alt + → / ← 切换壁纸"),
+            option(s.blur, "柔焦模糊"),
+            option(s.dim == 0, "原始亮度"),
+            option(s.dim == 20, "调暗 20%"),
+            option(s.dim == 40, "调暗 40%"),
+            option(s.watch.is_some(), "轮换时扫描本地文件夹…"),
+            "停止扫描文件夹".into(),
+        ];
+        let Some(i) = menu(self.hwnd, &choices, None) else {
+            return Ok(());
+        };
+        if i == 5 {
+            if let Some(dir) = folder(self.hwnd) {
+                self.save(|s| s.watch = Some(dir))?;
+            }
+            return Ok(());
+        }
+        self.save(|s| match i {
+            0 => s.hotkeys = !s.hotkeys,
+            1 => s.blur = !s.blur,
+            2..=4 => s.dim = (i - 2) as u8 * 20,
+            _ => s.watch = None,
+        })
+    }
+    pub(super) fn crop_menu(&mut self) -> Result<()> {
+        let Some(d) = &self.detail else { return Ok(()) };
+        let key = format!("crop.{}", d.photo.id);
+        let selected = self
+            .settings
+            .extra
+            .get(&key)
+            .and_then(|n| n.as_u64())
+            .unwrap_or(50);
+        let names = [
+            "靠左或靠上",
+            "偏左或偏上",
+            "居中",
+            "偏右或偏下",
+            "靠右或靠下",
+            "恢复原图预览",
+        ]
+        .map(String::from);
+        if let Some(i) = menu(self.hwnd, &names, Some(selected as usize / 25)) {
+            self.save(|s| {
+                if i == 5 {
+                    s.extra.remove(&key);
+                } else {
+                    s.extra.insert(key, serde_json::json!(i * 25));
+                }
+            })?;
+        }
+        Ok(())
     }
 }
