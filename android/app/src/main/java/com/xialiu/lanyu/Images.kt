@@ -9,6 +9,8 @@ import android.graphics.Rect
 import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.imageLoader
@@ -216,14 +218,14 @@ class Images(private val app: LanyuApp) {
         info.inJustDecodeBounds = false
         info.inSampleSize = Integer.highestOneBit((maxOf(info.outWidth, info.outHeight) / 128).coerceAtLeast(1))
         val image = BitmapFactory.decodeFile(file.path, info) ?: return null
-        val sample = android.graphics.Bitmap.createScaledBitmap(image, 9, 8, true)
+        val sample = image.scale(9, 8, true)
         val color = IntArray(3)
         var edges = 0L
         try {
             for (y in 0 until 8) {
                 var previous = 0
                 for (x in 0 until 9) {
-                    val pixel = sample.getPixel(x, y)
+                    val pixel = sample[x, y]
                     val r = android.graphics.Color.red(pixel)
                     val g = android.graphics.Color.green(pixel)
                     val b = android.graphics.Color.blue(pixel)

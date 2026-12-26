@@ -20,8 +20,8 @@ android {
         applicationId = "com.xialiu.lanyu"
         minSdk = 29
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.5.3"
+        versionCode = 10
+        versionName = "1.0.0"
     }
     androidResources.localeFilters += listOf("zh", "en")
     sourceSets["main"].res.srcDir(layout.buildDirectory.dir("generated/lanyu/res"))

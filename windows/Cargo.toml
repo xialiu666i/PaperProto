@@ -1,6 +1,6 @@
 [package]
 name = "lanyu"
-version = "0.5.3"
+version = "1.0.0"
 edition = "2021"
 publish = false
 
