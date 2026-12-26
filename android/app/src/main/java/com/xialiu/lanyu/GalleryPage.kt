@@ -63,9 +63,21 @@ fun PhotoGrid(model: LanyuModel, photos: List<Photo>, state: LazyStaggeredGridSt
                     Text("${photos.size} 张", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (discover || onBack!=null) item(span = StaggeredGridItemSpan.FullLine) {
+                if(model.selecting) BulkActions(model,photos)
+            }
             if (!discover && onBack==null) item(span = StaggeredGridItemSpan.FullLine) { ShelfTools(model,photos) }
             items(photos, key = { it.id }) { photo ->
-                PhotoTile(photo, photo.id in favoriteIds, panoramic, model, local = onBack != null)
+                Box {
+                    PhotoTile(photo, photo.id in favoriteIds, panoramic, model, local = onBack != null)
+                    if(model.selecting) {
+                        val selected = photo.id in model.selected
+                        Box(Modifier.matchParentSize().clip(RoundedCornerShape(14.dp)).background(if(selected)Color.Black.copy(alpha=.42f) else Color.Transparent)
+                            .clickable { model.select(photo) },contentAlignment=Alignment.Center) {
+                            Icon(if(selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,"选择",tint=if(selected)Lime else Color.White)
+                        }
+                    }
+                }
             }
             item(span = StaggeredGridItemSpan.FullLine) {
                 when {
@@ -126,6 +138,9 @@ private fun DiscoverHeader(model: LanyuModel) {
             Spacer(Modifier.width(10.dp))
             Text("岚屿", fontSize = 27.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
             Spacer(Modifier.weight(1f))
+            IconButton({if(model.selecting)model.finishSelection() else model.selecting=true}) {
+                Icon(Icons.Rounded.Checklist,"批量选择")
+            }
             SearchOptions(model)
             AccentButton("随机一张", Icons.Rounded.Shuffle, loading = model.shuffling, onClick = model::shuffle)
         }

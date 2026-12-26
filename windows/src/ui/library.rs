@@ -207,6 +207,43 @@ impl Ui {
         self.favorites = v.photos("f:", true);
         self.feed.retain(|p| !v.blocked(p));
         let mut list = match self.shelf.as_str() {
+            "今日精选" => {
+                use sha2::{Digest, Sha256};
+                let day = chrono::Local::now().date_naive();
+                let mut ids = HashSet::new();
+                let mut photos: Vec<_> = self
+                    .favorites
+                    .iter()
+                    .chain(&self.feed)
+                    .filter(|p| {
+                        !v.blocked(p)
+                            && ids.insert(&p.id)
+                            && p.matches(
+                                &self.settings.gallery,
+                                &self.settings.feed_orientation,
+                                0.0,
+                            )
+                    })
+                    .cloned()
+                    .collect();
+                photos.sort_by_cached_key(|p| Sha256::digest(format!("{day}:{}", p.id)));
+                photos.truncate(12);
+                photos
+            }
+            "待换" => v.photos(&format!("q:{}:", v.device), true),
+            "常用" => {
+                let mut photos = v.photos("h:", true);
+                let history = v.rows("h:", true);
+                photos.sort_by_cached_key(|p| {
+                    std::cmp::Reverse(
+                        history
+                            .iter()
+                            .filter(|(_, r)| r.photo.as_ref().is_some_and(|h| h.id == p.id))
+                            .count(),
+                    )
+                });
+                photos
+            }
             "历史" => v.photos("h:", true),
             "屏蔽" => v.photos("b:", true),
             "最近删除" => v.photos("f:", false),
@@ -249,9 +286,18 @@ impl Ui {
     }
     pub(super) fn shelf_menu(&mut self) -> Result<()> {
         let v = vault::load()?;
-        let mut labels: Vec<String> = ["全部", "历史", "本地", "屏蔽", "最近删除"]
-            .map(String::from)
-            .into();
+        let mut labels: Vec<String> = [
+            "全部",
+            "今日精选",
+            "历史",
+            "常用",
+            "待换",
+            "本地",
+            "屏蔽",
+            "最近删除",
+        ]
+        .map(String::from)
+        .into();
         labels.extend(v.groups().into_iter().map(|name| format!("夹 · {name}")));
         let count = labels.len();
         labels.push("新建收藏夹…".into());
@@ -275,6 +321,7 @@ impl Ui {
             return Ok(());
         };
         if index < count {
+            self.selection = None;
             self.shelf = labels[index].clone();
             self.offset = 0;
             self.update_shelf()?;
@@ -664,6 +711,105 @@ impl Ui {
             )
         })?;
         self.start_sync(true);
+        Ok(())
+    }
+}
+
+impl Ui {
+    pub(super) fn batch(&mut self) -> Result<()> {
+        let Some(selected) = &self.selection else {
+            self.selection = Some(HashSet::new());
+            self.notify("点选图片后，再点左侧操作");
+            return Ok(());
+        };
+        let items: Vec<_> = self
+            .photos()
+            .iter()
+            .filter(|p| selected.contains(&p.id))
+            .cloned()
+            .collect();
+        let groups = vault::load()?.groups();
+        let mut labels: Vec<String> = [
+            "全选",
+            "结束选择",
+            "加入收藏",
+            "移至最近删除",
+            "屏蔽",
+            "解除屏蔽",
+            "批量保存到文件夹…",
+        ]
+        .map(String::from)
+        .into();
+        labels.extend(groups.iter().map(|name| format!("移至 {name}")));
+        let Some(index) = menu(self.hwnd, &labels, None) else {
+            return Ok(());
+        };
+        if index == 0 {
+            self.selection = Some(self.photos().iter().map(|p| p.id.clone()).collect());
+            return Ok(());
+        }
+        if index == 1 {
+            self.selection = None;
+            return Ok(());
+        }
+        ensure!(!items.is_empty(), "请先选择壁纸");
+        if index == 6 {
+            let Some(dir) = folder(self.hwnd) else {
+                return Ok(());
+            };
+            self.task(move || {
+                let mut saved = 0;
+                for photo in &items {
+                    let Ok(src) = pictures::original(photo) else {
+                        continue;
+                    };
+                    let dest = photo.file(&dir, false);
+                    let Some(name) = dest.file_name() else {
+                        continue;
+                    };
+                    let target = dir.join(name);
+                    let Ok(mut from) = fs::File::open(src) else {
+                        continue;
+                    };
+                    if let Ok(mut out) = fs::File::create_new(&target) {
+                        if std::io::copy(&mut from, &mut out).is_ok() {
+                            saved += 1;
+                        } else {
+                            drop(out);
+                            let _ = fs::remove_file(target);
+                        }
+                    }
+                }
+                Ok(format!(
+                    "已保存 {saved} / {} 张，跳过已存在和失败的文件",
+                    items.len()
+                ))
+            });
+        } else {
+            let current = self.shelf.strip_prefix("夹 · ").map(str::to_owned);
+            self.edit_library(|v| {
+                for photo in &items {
+                    let id = &photo.id;
+                    match index {
+                        2 | 3 => v.mark(format!("f:{id}"), index == 2, Some(photo), ""),
+                        4 | 5 => v.mark(format!("b:{id}"), index == 4, Some(photo), ""),
+                        _ => {
+                            if let Some(old) = &current {
+                                v.mark(format!("m:{old}:{id}"), false, Some(photo), "");
+                            }
+                            v.mark(format!("f:{id}"), true, Some(photo), "");
+                            v.mark(
+                                format!("m:{}:{id}", groups[index - 7]),
+                                true,
+                                Some(photo),
+                                "",
+                            );
+                        }
+                    }
+                }
+            })?;
+        }
+        self.selection = None;
         Ok(())
     }
 }

@@ -129,6 +129,9 @@ private fun Lanyu(model: LanyuModel) {
     val filter = model.settings.filter
     val detail = model.detail
 
+    LaunchedEffect(model.goLibrary){
+        if(model.goLibrary){cached=false;tab=Tab.Favorites;model.goLibrary=false}
+    }
     BackHandler(detail != null || cached || tab != Tab.Discover) {
         when {
             detail != null -> model.detail = null
@@ -150,7 +153,7 @@ private fun Lanyu(model: LanyuModel) {
             when {
                 cached -> PhotoGrid(model, model.cache.photos, library, "已缓存图片", onBack = { cached = false })
                 tab == Tab.Discover -> PhotoGrid(model, model.photos, feed, panoramic = filter.format == Format.UltraWide)
-                tab == Tab.Favorites -> PhotoGrid(model, remember(model.revision,model.query,model.shelf) { model.shown() }, favorites, "壁纸库")
+                tab == Tab.Favorites -> PhotoGrid(model, remember(model.revision,model.query,model.shelf,model.photos,model.settings.filter) { model.shown() }, favorites, "壁纸库")
                 else -> SettingsPage(model, scroll, openCache = { cached = true })
             }
         }
@@ -170,6 +173,7 @@ private fun Lanyu(model: LanyuModel) {
                             Row(Modifier.clip(CircleShape).background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                                 .semantics { selected = active }.clickable {
                                     if (tab != item) model.cancelShuffle()
+                                    model.finishSelection()
                                     tab = item
                                 }
                                 .height(46.dp).padding(horizontal = 16.dp),

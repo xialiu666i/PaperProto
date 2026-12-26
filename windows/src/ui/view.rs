@@ -118,6 +118,19 @@ impl Ui {
             }
             c.hits.push((r, Tab(index)));
         }
+        if self.tab != 3 {
+            let label = self
+                .selection
+                .as_ref()
+                .map(|items| format!("已选 {} · 操作", items.len()))
+                .unwrap_or_else(|| "批量管理".to_string());
+            c.button(
+                Rect(14, 273, side - 28, 36),
+                &label,
+                self.selection.is_some(),
+                Batch,
+            );
+        }
         c.text(
             Rect(left, 35, 128, 44),
             names[self.tab],
@@ -298,7 +311,15 @@ impl Ui {
                         c.text(r, "预览不可用", 13, false, c.p.muted, true);
                     }
                 }
-                let hover = hit.has(c.mouse);
+                if let Some(selection) = self.selection.as_ref() {
+                    if selection.contains(&id) {
+                        c.overlay(r, 0x090a10, 14, 104);
+                        let check = Rect(r.0 + r.2 - 38, r.1 + 10, 26, 26);
+                        c.boxed(check, c.p.active, 13);
+                        c.line(check.0, check.1, &[(6, 13), (11, 18), (20, 8)], c.p.ink);
+                    }
+                }
+                let hover = self.selection.is_none() && hit.has(c.mouse);
                 let fav = self.favorites.iter().any(|p| p.id == photo.id);
                 let quality = match photo.longest() {
                     5120.. => "5K",
@@ -325,7 +346,7 @@ impl Ui {
                     c.overlay(badge, 0x090b10, 6, 155);
                     c.text(badge, &label, 12, true, 0xffffff, true);
                 }
-                if fav || hover {
+                if self.selection.is_none() && (fav || hover) {
                     let heart = Rect(r.0 + r.2 - 44, r.1 + 9, 34, 34);
                     c.overlay(
                         heart,

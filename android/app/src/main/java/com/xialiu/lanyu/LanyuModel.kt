@@ -26,6 +26,41 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
     fun setFocus(photo:Photo,value:Float)=library.saveFocus(photo.id,value)
     var shelf by mutableStateOf("全部")
     var query by mutableStateOf("")
+    var goLibrary by mutableStateOf(false)
+    var selecting by mutableStateOf(false)
+    var selected by mutableStateOf(setOf<String>())
+    fun select(photo:Photo) {
+        selected=if(photo.id in selected) selected-photo.id else selected+photo.id
+    }
+    fun finishSelection(){ selecting=false; selected=emptySet() }
+    fun batch(items:List<Photo>,action:String,group:String="") {
+        if(action=="save") {
+            perform("批量保存") {
+                var count=0
+                for(photo in items) {
+                    try{images.save(photo);count++}
+                    catch(e:Exception){currentCoroutineContext().ensureActive();Log.w("Lanyu","跳过未能保存的图片")}
+                }
+                "已保存 $count / ${items.size} 张"
+            }
+        } else {
+            for(photo in items) {
+                when(action){
+                    "restore" ->vault.favorite(photo,true)
+                    "remove" ->vault.favorite(photo,false)
+                    "move" ->{
+                        if(shelf.startsWith("夹 · ")) vault.mark("m:"+shelf.removePrefix("夹 · ")+":"+photo.id,false,photo)
+                        vault.mark("m:$group:"+photo.id,true,photo)
+                        vault.favorite(photo,true)
+                    }
+                    "hide"->vault.mark("b:"+photo.id,true,photo)
+                    "show"->vault.mark("b:"+photo.id,false,photo)
+                }
+            }
+            editsDone()
+        }
+        finishSelection()
+    }
     var revision by mutableStateOf(0)
     var syncing by mutableStateOf(false)
     var status by mutableStateOf("")
@@ -107,6 +142,14 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
         val list=when(shelf){
             "全部"-> favorites
             "历史"-> vault.photos("h:")
+            "今日精选" -> (favorites+photos).distinctBy {it.id}
+                .filter { !vault.active("b:"+it.id) && settings.filter.matches(it)}
+                .sortedBy { (java.time.LocalDate.now().toString()+it.id).hashCode() }.take(12)
+            "待换" -> vault.photos("q:"+vault.device+":")
+            "常用" -> {
+                val counts=vault.entries("h:").mapNotNull {it.second.optJSONObject("photo")?.text("id")}.groupingBy {it}.eachCount()
+                vault.photos("h:").sortedByDescending {counts[it.id]?:0}
+            }
             "屏蔽"-> vault.photos("b:")
             "最近删除"-> vault.photos("f:",false)
             "本地"-> favorites.filter {it.id.startsWith("local-")}

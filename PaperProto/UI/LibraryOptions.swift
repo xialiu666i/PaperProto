@@ -79,6 +79,8 @@ struct LibraryOptions: View {
     let photo: PaperPhoto
     @EnvironmentObject private var settings: SettingsStore
     var body: some View {
+        let count=library.uses(photo)
+        if count>0 { Text("已使用或取图 \(count) 次") }
         Button(library.blocked(photo) ? "取消屏蔽" : "不感兴趣",systemImage:"eye.slash") {
             library.mark("b:"+photo.id,!library.blocked(photo),photo)
         }
@@ -124,7 +126,7 @@ struct ShelfHeader: View {
         VStack(alignment:.leading,spacing:12) {
             ScrollView(.horizontal,showsIndicators:false) {
                 HStack {
-                    ForEach(["全部","历史","本地","屏蔽","最近删除"] + library.groups.map { "夹 · "+$0 },id:\.self) { item in
+                    ForEach(["全部","今日精选","历史","常用","待换","本地","屏蔽","最近删除"] + library.groups.map { "夹 · "+$0 },id:\.self) { item in
                         Button(item) { shelf = item }
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(shelf == item ? Color.primary : Color.secondary)

@@ -77,6 +77,23 @@ final class LibraryStore: ObservableObject {
     func isFavorite(_ photo: PaperPhoto) -> Bool { active("f:"+photo.id) }
     func blocked(_ photo: PaperPhoto) -> Bool { active("b:"+photo.id) }
     func members(_ name: String) -> [PaperPhoto] { photos("m:\(name):").filter(isFavorite) }
+    func uses(_ photo:PaperPhoto) -> Int {
+        rows("h:").filter { $0.value.photo?.id == photo.id }.count
+    }
+    var daily: [PaperPhoto] {
+        let day=Calendar.current.startOfDay(for:.now).timeIntervalSince1970
+        let filter=SettingsStore.shared.gallery
+        var ids=Set<String>()
+        let all = favorites + CacheLibraryStore.shared.photos
+        var ranked = [(String,PaperPhoto)]()
+        for photo in all where ids.insert(photo.id).inserted && !blocked(photo) && filter.matches(photo) {
+            let input=Data("\(day):\(photo.id)".utf8)
+            let rank=SHA256.hash(data:input).map { String(format:"%02x",$0) }.joined()
+            ranked.append((rank,photo))
+        }
+        ranked.sort { first,second in first.0 < second.0 }
+        return ranked.prefix(12).map { $0.1 }
+    }
     var rotationPool: [PaperPhoto] {
         let groups = groups.filter { active("r:"+$0) }
         return favorites.filter { photo in

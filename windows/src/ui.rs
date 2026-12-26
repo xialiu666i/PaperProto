@@ -85,6 +85,7 @@ pub enum Action {
     ClearFavorites,
     Update,
     ReleasePage,
+    Batch,
     ShelfMenu,
     Organize,
     ShelfSearch,
@@ -151,6 +152,7 @@ struct Ui {
     tab: usize,
     feed: Vec<Photo>,
     favorites: Vec<Photo>,
+    selection: Option<HashSet<String>>,
     shelf: String,
     shelf_photos: Vec<Photo>,
     search: String,
@@ -208,6 +210,7 @@ impl Ui {
             tab: 0,
             feed: vec![],
             favorites: favorites()?,
+            selection: None,
             shelf: "全部".into(),
             shelf_photos: vec![],
             search: String::new(),
@@ -642,7 +645,9 @@ impl Ui {
                     self.notify("还没有上一张壁纸")
                 }
             }
+            Batch => self.batch()?,
             Tab(tab) => {
+                self.selection = None;
                 if self.tab == 0 {
                     self.feed_offset = self.offset;
                 }
@@ -753,6 +758,15 @@ impl Ui {
             Follow => {
                 self.save(|s| s.auto_sources = None)?;
                 self.picker = None;
+            }
+            Open(i) if self.selection.is_some() => {
+                if let Some(id) = self.photos().get(i).map(|photo| photo.id.clone()) {
+                    if let Some(selected) = &mut self.selection {
+                        if !selected.insert(id.clone()) {
+                            selected.remove(&id);
+                        }
+                    }
+                }
             }
             Open(i) => {
                 if let Some(p) = self.photos().get(i) {

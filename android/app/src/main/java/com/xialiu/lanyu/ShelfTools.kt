@@ -32,11 +32,13 @@ fun ShelfTools(model:LanyuModel, photos:List<Photo>) {
             IconButton({group=true}) { Icon(Icons.Rounded.CreateNewFolder,"新建收藏夹") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            val titles=listOf("全部","历史","本地","屏蔽","最近删除")+groups.map {"夹 · $it"}
+            val titles=listOf("全部","今日精选","历史","常用","待换","本地","屏蔽","最近删除")+groups.map {"夹 · $it"}
             for (title in titles) {
-                FilterChip(model.shelf==title,{model.shelf=title},{Text(title)})
+                FilterChip(model.shelf==title,{model.finishSelection();model.shelf=title},{Text(title)})
             }
         }
+        if(model.selecting) BulkActions(model,photos)
+        else TextButton({model.selecting=true}){Text("批量管理")}
         if(model.shelf=="历史") TextButton(model::previous) { Text("恢复上一张") }
         if(model.shelf.startsWith("夹 · ")) {
             val name=model.shelf.removePrefix("夹 · ")
@@ -55,7 +57,7 @@ fun ShelfTools(model:LanyuModel, photos:List<Photo>) {
                 }) { Text("删除分组") }
             }
         }
-        if(photos.isEmpty()) Text("当前分组暂无匹配结果",Modifier.padding(10.dp))
+
     }
     if(group) GroupDialog(model,emptyList()) {group=false}
 }
@@ -83,6 +85,15 @@ fun PhotoOptions(model:LanyuModel,photo:Photo) {
         DropdownMenu(opened,{opened=false}) {
             DropdownMenuItem({Text(if(vault.active("b:"+photo.id)) "取消屏蔽" else "不感兴趣")},{
                 model.hide(photo);opened=false
+            })
+            val uses=vault.entries("h:").count {it.second.optJSONObject("photo")?.text("id")==photo.id}
+            if(uses>0) DropdownMenuItem({Text("已使用 $uses 次")},{},enabled=false)
+            if(photo.author.isNotBlank()) DropdownMenuItem({Text("收藏中查找 · "+photo.author)},{
+                model.query=photo.author
+                model.shelf="全部"
+                model.detail=null
+                model.goLibrary=true
+                opened=false
             })
             DropdownMenuItem({Text("新建收藏夹并加入")},{newGroup=true;opened=false})
             if(photo.id.startsWith("wh-")) DropdownMenuItem({Text("查找相似作品")},{
@@ -196,4 +207,25 @@ fun SearchOptions(model:LanyuModel) {
         model.change(model.settings.copy(filter=base.copy(keyword="",edge=0,color="",fit=false,native=false,highRes=false)))
         dialog=false
     }){Text("重置")}})
+}
+
+@Composable
+fun BulkActions(model:LanyuModel,photos:List<Photo>) {
+    var menu by remember {mutableStateOf(false)}
+    val items=photos.filter {it.id in model.selected}
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        TextButton({model.selected=photos.map {it.id}.toSet()}){Text("全选 · ${items.size}")}
+        Box {
+            TextButton({menu=true},enabled=items.isNotEmpty()){Text("操作")}
+            DropdownMenu(menu,{menu=false}) {
+                for ((action,label) in listOf("restore" to "加入收藏","remove" to "移至最近删除","save" to "保存到相册","hide" to "屏蔽","show" to "解除屏蔽")) {
+                    DropdownMenuItem({Text(label)},{model.batch(items,action);menu=false})
+                }
+                for(name in model.vault.groups){
+                    DropdownMenuItem({Text("移至 $name")},{model.batch(items,"move",name);menu=false})
+                }
+            }
+        }
+        TextButton(model::finishSelection){Text("取消")}
+    }
 }
