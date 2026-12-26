@@ -111,6 +111,7 @@ enum Event {
     Random(Result<Box<Photo>>),
     Action(Result<String>),
     Synced(bool, Result<()>),
+    Similar(HashSet<String>),
     Applied(Result<()>),
     Probed(Vec<&'static str>),
     Color(Option<[u8; 3]>),
@@ -168,6 +169,7 @@ struct Ui {
     selection: Option<HashSet<String>>,
     shelf: String,
     shelf_photos: Vec<Photo>,
+    similar: HashSet<String>,
     search: String,
     syncing: bool,
     sync_pending: Option<bool>,
@@ -227,6 +229,7 @@ impl Ui {
             selection: None,
             shelf: "全部".into(),
             shelf_photos: vec![],
+            similar: HashSet::new(),
             search: String::new(),
             syncing: false,
             sync_pending: None,
@@ -516,6 +519,20 @@ impl Ui {
                 match result {
                     Ok(p) => self.open(*p, None),
                     Err(e) => self.notify(e.to_string()),
+                }
+            }
+            Event::Similar(ids) => {
+                self.working = false;
+                if self.shelf == "相似" {
+                    self.similar = ids;
+                    if let Err(e) = self.update_shelf() {
+                        self.notify(e.to_string());
+                    } else {
+                        self.notify(format!(
+                            "本机收藏中找到 {} 张疑似相似图片",
+                            self.shelf_photos.len()
+                        ));
+                    }
                 }
             }
             Event::Synced(manual, result) => {

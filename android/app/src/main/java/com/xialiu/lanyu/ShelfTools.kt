@@ -34,9 +34,13 @@ fun ShelfTools(model:LanyuModel, photos:List<Photo>) {
             IconButton({group=true}) { Icon(Icons.Rounded.CreateNewFolder,"新建收藏夹") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            val titles=listOf("全部","今日精选","历史","常用","待换","本地","屏蔽","最近删除")+groups.map {"夹 · $it"}
+            val titles=listOf("全部","今日精选","历史","常用","待换","本地","相似","屏蔽","最近删除")+groups.map {"夹 · $it"}
             for (title in titles) {
-                FilterChip(model.shelf==title,{model.finishSelection();model.shelf=title},{Text(title)})
+                FilterChip(model.shelf == title, {
+                    model.finishSelection()
+                    model.shelf = title
+                    if (title == "相似") model.scanSimilar()
+                }, { Text(if (title == "相似" && model.busy == "检查本机收藏") "筛查中…" else title) })
             }
         }
         if(model.selecting) BulkActions(model,photos)

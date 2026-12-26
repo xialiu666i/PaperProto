@@ -154,6 +154,13 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
         val photo=list.getOrNull(1)
         if(photo==null) message("还没有上一张壁纸") else apply(photo,settings.screen)
     }
+    private var similarIds = emptySet<String>()
+    fun scanSimilar() = perform("检查本机收藏") {
+        similarIds = images.similar(favorites)
+        revision++
+        "本机收藏中找到 ${similarIds.size} 张疑似相似图片"
+    }
+
     fun shown():List<Photo> {
         val list=when(shelf){
             "全部"-> favorites
@@ -168,6 +175,7 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
             }
             "屏蔽"-> vault.photos("b:")
             "最近删除"-> vault.photos("f:",false)
+            "相似" -> favorites.filter { it.id in similarIds }
             "本地"-> favorites.filter {it.id.startsWith("local-")}
             else -> {
                 val name=shelf.removePrefix("夹 · ")

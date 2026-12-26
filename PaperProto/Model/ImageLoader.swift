@@ -128,6 +128,56 @@ final class ImageLoader {
         return UIImage(data: data)
     }
 
+    // 只用已落盘的收藏和缩略图。比较 9×8 采样的相邻明暗与平均颜色，供用户手动复核。
+    func similar(_ photos: [PaperPhoto]) async -> Set<String> {
+        var seen = [(id: String, edges: UInt64, color: [Int])]()
+        var matches = Set<String>()
+        for photo in photos {
+            if Task.isCancelled { return [] }
+            let files = [photo.fullURL, photo.thumbURL, photo.previewURL].compactMap { url in
+                url.map { $0.isFileURL ? $0 : diskURL(for: $0) }
+            }
+            guard let path = files.first(where: { FileManager.default.fileExists(atPath: $0.path) }),
+                  let sample = autoreleasepool(invoking: { signature(path) }) else { continue }
+            for old in seen where (old.edges ^ sample.edges).nonzeroBitCount <= 5 {
+                guard old.color.indices.allSatisfy({ abs(old.color[$0] - sample.color[$0]) <= 72 * 24 }) else { continue }
+                matches.insert(old.id)
+                matches.insert(photo.id)
+            }
+            seen.append((photo.id, sample.edges, sample.color))
+        }
+        print("[岚屿] 检查本机收藏 \(seen.count) 张，疑似相似 \(matches.count) 张")
+        return matches
+    }
+
+    private func signature(_ url: URL) -> (edges: UInt64, color: [Int])? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 128
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let canvas = CGContext(data: nil, width: 9, height: 8, bitsPerComponent: 8, bytesPerRow: 36,
+                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let pixels = canvas.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        canvas.interpolationQuality = .high
+        canvas.draw(image, in: CGRect(x: 0, y: 0, width: 9, height: 8))
+        return withExtendedLifetime(canvas) {
+            var edges: UInt64 = 0
+            var color = [0, 0, 0]
+            var previous = 0
+            for i in 0..<72 {
+                let rgb = (0..<3).map { Int(pixels[i * 4 + $0]) }
+                for c in 0..<3 { color[c] += rgb[c] }
+                let light = 3 * rgb[0] + 6 * rgb[1] + rgb[2]
+                if i % 9 > 0 { edges = (edges << 1) | (light > previous ? 1 : 0) }
+                previous = light
+            }
+            return (edges, color)
+        }
+    }
+
     // MARK: - 磁盘缓存
 
     private func diskURL(for url: URL) -> URL {

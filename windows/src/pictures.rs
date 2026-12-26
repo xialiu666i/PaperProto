@@ -163,3 +163,88 @@ pub fn original(p: &Photo) -> Result<PathBuf> {
     remember(p)?;
     Ok(path)
 }
+
+// 只检查已有文件。将画面缩成 9×8，每行相邻亮度比较组成 64 位差异哈希，
+// 再用平均颜色排除轮廓相似但色调完全不同的图片。结果仅供用户复核。
+struct Signature {
+    edges: u64,
+    color: [u32; 3],
+}
+impl Signature {
+    fn sample(image: &Bitmap) -> Self {
+        let mut edges = 0;
+        let mut color = [0; 3];
+        for y in 0..8 {
+            let mut previous = 0;
+            for x in 0..9 {
+                let row = (2 * y + 1) * image.height / 16;
+                let col = (2 * x + 1) * image.width / 18;
+                let offset = ((row * image.width + col) * 4) as usize;
+                let pixel = &image.pixels[offset..offset + 3];
+                let light = u32::from(pixel[0]) + 6 * u32::from(pixel[1]) + 3 * u32::from(pixel[2]);
+                if x > 0 {
+                    edges = (edges << 1) | u64::from(light > previous);
+                }
+                previous = light;
+                for (channel, value) in color.iter_mut().zip(pixel) {
+                    *channel += u32::from(*value);
+                }
+            }
+        }
+        Self { edges, color }
+    }
+    fn matches(&self, other: &Self) -> bool {
+        (self.edges ^ other.edges).count_ones() <= 5
+            && self
+                .color
+                .iter()
+                .zip(other.color)
+                .all(|(x, y)| x.abs_diff(y) <= 72 * 24)
+    }
+}
+pub fn similar(photos: Vec<Photo>, root: &Path) -> std::collections::HashSet<String> {
+    let mut seen: Vec<(String, Signature)> = Vec::new();
+    let mut matches = std::collections::HashSet::new();
+    for p in photos {
+        let path = crate::vault::imported(&p).unwrap_or_else(|| {
+            let original = p.file(root, false);
+            if original.is_file() {
+                original
+            } else {
+                p.file(root, true)
+            }
+        });
+        let Ok(image) = decode(&path, 128, 128, false) else {
+            continue;
+        };
+        let signature = Signature::sample(&image);
+        for (id, other) in &seen {
+            if signature.matches(other) {
+                matches.insert(id.clone());
+                matches.insert(p.id.clone());
+            }
+        }
+        seen.push((p.id, signature));
+    }
+    log(&format!(
+        "检查本机收藏 {} 张，疑似相似 {} 张",
+        seen.len(),
+        matches.len()
+    ));
+    matches
+}
+
+#[test]
+fn similarity_uses_both_color_and_edges() {
+    let bitmap = |color: [u8; 4]| Bitmap {
+        width: 9,
+        height: 8,
+        pixels: color.repeat(72),
+    };
+    let dark = Signature::sample(&bitmap([8, 8, 8, 255]));
+    assert!(dark.matches(&Signature::sample(&bitmap([10, 7, 6, 255]))));
+    assert!(!dark.matches(&Signature::sample(&bitmap([8, 8, 200, 255]))));
+    let mut changed = Signature::sample(&bitmap([8, 8, 8, 255]));
+    changed.edges = 0xffff;
+    assert!(!dark.matches(&changed));
+}

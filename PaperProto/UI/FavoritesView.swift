@@ -9,6 +9,8 @@ struct FavoritesView: View {
     @State private var selected=Set<String>()
     @State private var selecting=false
     @State private var batchMessage:String?
+    @State private var similar = Set<String>()
+    @State private var scanning = false
     private var shown: [PaperPhoto] {
         let items: [PaperPhoto]
         switch shelf {
@@ -22,6 +24,7 @@ struct FavoritesView: View {
         case "历史": items=library.photos("h:")
         case "最近删除": items=library.photos("f:",on:false)
         case "屏蔽": items=library.photos("b:")
+        case "相似": items = library.favorites.filter { similar.contains($0.id) }
         case "本地": items=library.favorites.filter { $0.id.hasPrefix("local-") }
         case "全部": items=library.favorites
         default: items=library.members(String(shelf.dropFirst(4)))
@@ -35,7 +38,9 @@ struct FavoritesView: View {
             ScrollView {
                 ShelfHeader(shelf:$shelf)
                 if selecting { batchActions }
-                if shown.isEmpty {
+                if shelf == "相似" && scanning {
+                    ProgressView("正在检查已下载的收藏…").padding(.top, 60)
+                } else if shown.isEmpty {
                     emptyState
                 } else {
                     let columns = Masonry.split(shown)
@@ -72,6 +77,14 @@ struct FavoritesView: View {
             .background(Lanyu.canvas.ignoresSafeArea())
             .navigationTitle("壁纸库")
             .onChange(of:shelf){_,_ in selected=[]}
+            .task(id: shelf) {
+                guard shelf == "相似" else { return }
+                scanning = true
+                let result = await ImageLoader.shared.similar(library.favorites)
+                guard !Task.isCancelled else { return }
+                similar = result
+                scanning = false
+            }
             .toolbar {Button(selecting ? "完成":"选择"){selecting.toggle();selected=[]}}
             .alert("批量操作",isPresented:Binding(get:{batchMessage != nil},set:{if !$0{batchMessage=nil}})) {
                 Button("好",role:.cancel){}
@@ -141,7 +154,7 @@ struct FavoritesView: View {
             Text("暂无匹配的壁纸")
                 .font(.headline)
                 .foregroundStyle(Lanyu.muted)
-            Text("轻点壁纸右上角的心形，把喜欢的照片留在这里。")
+            Text(shelf == "相似" ? "仅检查在本机有原图或缩略图的收藏。" : "轻点壁纸右上角的心形，把喜欢的照片留在这里。")
                 .font(.footnote)
                 .foregroundStyle(Lanyu.muted)
                 .multilineTextAlignment(.center)

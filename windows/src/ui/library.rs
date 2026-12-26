@@ -265,6 +265,12 @@ impl Ui {
                 photos.truncate(12);
                 photos
             }
+            "相似" => self
+                .favorites
+                .iter()
+                .filter(|p| self.similar.contains(&p.id))
+                .cloned()
+                .collect(),
             "待换" => v.photos(&format!("q:{}:", v.device), true),
             "常用" => {
                 let mut photos = v.photos("h:", true);
@@ -333,6 +339,7 @@ impl Ui {
             "常用",
             "待换",
             "本地",
+            "相似",
             "屏蔽",
             "最近删除",
         ]
@@ -366,6 +373,16 @@ impl Ui {
             return self.usage_menu(&v);
         }
         if index < count {
+            if labels[index] == "相似" {
+                ensure!(!self.working, "请等待上一个任务完成");
+                self.working = true;
+                self.similar.clear();
+                self.notify("正在检查本机已有图片的收藏…");
+                let items = self.favorites.clone();
+                let root = self.settings.root();
+                self.send
+                    .work(move || Event::Similar(pictures::similar(items, &root)));
+            }
             self.selection = None;
             self.shelf = labels[index].clone();
             self.offset = 0;

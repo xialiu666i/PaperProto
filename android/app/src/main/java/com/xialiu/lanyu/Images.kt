@@ -182,6 +182,66 @@ class Images(private val app: LanyuApp) {
         }
     }
 
+    suspend fun similar(photos: List<Photo>): Set<String> = withContext(Dispatchers.IO) {
+        val seen = mutableListOf<Pair<String, Signature>>()
+        val result = mutableSetOf<String>()
+        for (photo in photos) {
+            currentCoroutineContext().ensureActive()
+            // 只解码已经下载的文件，缩略图快照在读取期间持有，避免被缓存清理中断。
+            val sample = try {
+                val path = file(photo)
+                if (path.isFile) signature(path) else app.imageLoader.diskCache?.openSnapshot(photo.thumb)?.use {
+                    signature(it.data.toFile())
+                }
+            } catch (e: IOException) { null } ?: continue
+            for ((other, old) in seen) {
+                if (sample.matches(old)) {
+                    result.add(photo.id)
+                    result.add(other)
+                }
+            }
+            seen.add(photo.id to sample)
+        }
+        Log.i("Lanyu", "检查本机收藏 ${seen.size} 张，疑似相似 ${result.size} 张")
+        result
+    }
+
+    private data class Signature(val edges: Long, val color: IntArray) {
+        fun matches(other: Signature) = (edges xor other.edges).countOneBits() <= 5 &&
+            color.indices.all { kotlin.math.abs(color[it] - other.color[it]) <= 72 * 24 }
+    }
+
+    private fun signature(file: File): Signature? {
+        val info = bounds(file)
+        info.inJustDecodeBounds = false
+        info.inSampleSize = Integer.highestOneBit((maxOf(info.outWidth, info.outHeight) / 128).coerceAtLeast(1))
+        val image = BitmapFactory.decodeFile(file.path, info) ?: return null
+        val sample = android.graphics.Bitmap.createScaledBitmap(image, 9, 8, true)
+        val color = IntArray(3)
+        var edges = 0L
+        try {
+            for (y in 0 until 8) {
+                var previous = 0
+                for (x in 0 until 9) {
+                    val pixel = sample.getPixel(x, y)
+                    val r = android.graphics.Color.red(pixel)
+                    val g = android.graphics.Color.green(pixel)
+                    val b = android.graphics.Color.blue(pixel)
+                    color[0] += r
+                    color[1] += g
+                    color[2] += b
+                    val light = 3 * r + 6 * g + b
+                    if (x > 0) edges = (edges shl 1) or (if (light > previous) 1L else 0L)
+                    previous = light
+                }
+            }
+        } finally {
+            sample.recycle()
+            if (image !== sample) image.recycle()
+        }
+        return Signature(edges, color)
+    }
+
     suspend fun save(photo: Photo) = withContext(Dispatchers.IO) {
         val file = original(photo)
         val mime = bounds(file).outMimeType ?: throw IOException("无法识别原图")

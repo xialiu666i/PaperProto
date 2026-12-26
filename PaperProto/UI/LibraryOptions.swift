@@ -168,7 +168,7 @@ struct ShelfHeader: View {
         VStack(alignment:.leading,spacing:12) {
             ScrollView(.horizontal,showsIndicators:false) {
                 HStack {
-                    ForEach(["全部","今日精选","历史","常用","待换","本地","屏蔽","最近删除"] + library.groups.map { "夹 · "+$0 },id:\.self) { item in
+                    ForEach(["全部","今日精选","历史","常用","待换","本地","相似","屏蔽","最近删除"] + library.groups.map { "夹 · "+$0 },id:\.self) { item in
                         Button(item) { shelf = item }
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(shelf == item ? Color.primary : Color.secondary)
