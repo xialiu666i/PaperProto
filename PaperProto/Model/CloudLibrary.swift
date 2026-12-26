@@ -114,6 +114,7 @@ final class CloudLibrary: ObservableObject {
                 var doc=library.document
                 let known=Set(remote.records.values.compactMap { $0.photo?.id })
                 var done=Set<String>()
+                var restored = false
                 for (key,row) in doc.records {
                     guard let photo=row.photo,photo.id.hasPrefix("local-"),let file=photo.fullURL,file.isFileURL else {continue}
                     if !images {
@@ -140,8 +141,15 @@ final class CloudLibrary: ObservableObject {
                         }.value
                         guard valid else {throw URLError(.cannotDecodeContentData)}
                         try FileManager.default.createDirectory(at:file.deletingLastPathComponent(),withIntermediateDirectories:true)
-                        try FileManager.default.moveItem(at:temp,to:file)
+                        if !FileManager.default.fileExists(atPath: file.path) {
+                            try FileManager.default.moveItem(at: temp, to: file)
+                            restored = true
+                        }
                     }
+                }
+                if restored {
+                    library.refresh()
+                    print("[岚屿] 原图校验并恢复完成")
                 }
                 put.httpMethod="PUT"
                 put.setValue("application/json",forHTTPHeaderField:"Content-Type")

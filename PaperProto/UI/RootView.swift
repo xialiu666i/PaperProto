@@ -46,14 +46,16 @@ struct RootView: View {
             if url.scheme=="lanyu-wallpaper" && url.host=="pair" {
                 pairing=url
             }else if url.isFileURL {
-                let access=url.startAccessingSecurityScopedResource()
-                defer {if access {url.stopAccessingSecurityScopedResource()}}
-                do {
-                    let size=try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? Int.max
-                    guard size<=64<<20 else {throw URLError(.dataLengthExceedsMaximum)}
-                    try LibraryStore.shared.importPhoto(Data(contentsOf:url,options:.mappedIfSafe))
-                }catch{LibraryStore.shared.failure="无法导入这张图片"}
-                selectedTab=1
+                Task {
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max
+                        guard size <= 64 << 20 else { throw URLError(.dataLengthExceedsMaximum) }
+                        try await LibraryStore.shared.importPhoto(Data(contentsOf: url, options: .mappedIfSafe))
+                    } catch { LibraryStore.shared.failure = "无法导入这张图片" }
+                    selectedTab = 1
+                }
             }else if url.host=="library" {selectedTab=1}
             else if url.host=="random" {
                 Task {

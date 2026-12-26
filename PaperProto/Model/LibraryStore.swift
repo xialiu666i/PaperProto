@@ -1,6 +1,7 @@
 import SwiftUI
 import CryptoKit
 import ImageIO
+import UniformTypeIdentifiers
 
 struct LibraryRecord: Codable {
     let at: Int64
@@ -68,9 +69,16 @@ final class LibraryStore: ObservableObject {
         document.records.filter { $0.key.hasPrefix(prefix) && $0.value.on == on }
             .sorted { $0.value.at > $1.value.at }
     }
+    // 同步文档保留完整记录；只有原图在本机可用时才显示卡片或消费队列。
+    func available(_ photo: PaperPhoto) -> Bool {
+        guard photo.id.hasPrefix("local-") else { return true }
+        guard let url = photo.fullURL, url.isFileURL else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
     func photos(_ prefix: String, on: Bool = true) -> [PaperPhoto] {
         var seen = Set<String>()
-        return rows(prefix, on: on).compactMap(\.value.photo).filter { seen.insert($0.id).inserted }
+        return rows(prefix, on: on).compactMap(\.value.photo).filter { seen.insert($0.id).inserted && available($0) }
     }
     var groups: [String] { rows("g:").map { String($0.key.dropFirst(2)) } }
     func active(_ key: String) -> Bool { document.records[key]?.on == true }
@@ -90,7 +98,7 @@ final class LibraryStore: ObservableObject {
             mark("r:"+name,active("r:"+old),save:false)
             mark("cover:"+name,true,text:document.records["cover:"+old]?.text ?? "",save:false)
         }
-        for p in photos("m:\(old):") {
+        for p in rows("m:\(old):").compactMap(\.value.photo) {
             if let name {mark("m:\(name):"+p.id,true,p,save:false)}
             mark("m:\(old):"+p.id,false,p,save:false)
         }
@@ -153,7 +161,7 @@ final class LibraryStore: ObservableObject {
         persist(sync: false)
         if failure != nil { throw CocoaError(.fileWriteUnknown) }
     }
-    private func refresh() {
+    func refresh() {
         clock = max(clock, document.records.values.map(\.at).max() ?? 0)
         favorites = photos("f:")
     }
@@ -171,20 +179,49 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func importPhoto(_ data: Data) throws {
-        guard data.count <= 64<<20, let image = CGImageSourceCreateWithData(data as CFData, nil),
-              let info = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString:Any],
-              let w = info[kCGImagePropertyPixelWidth] as? Int, let h = info[kCGImagePropertyPixelHeight] as? Int else {
+    func importPhoto(_ data: Data) async throws {
+        let photo = try await Task.detached(priority: .userInitiated) {
+            try Self.storeImport(data)
+        }.value
+        mark("f:" + photo.id, true, photo)
+    }
+
+    nonisolated private static func storeImport(_ source: Data) throws -> PaperPhoto {
+        guard source.count <= 64 << 20, let input = CGImageSourceCreateWithData(source as CFData, nil),
+              let info = CGImageSourceCopyPropertiesAtIndex(input, 0, nil) as? [CFString: Any],
+              let type = CGImageSourceGetType(input) as String?,
+              var width = info[kCGImagePropertyPixelWidth] as? Int,
+              var height = info[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else {
             throw URLError(.cannotDecodeContentData)
         }
-        let id = "local-" + SHA256.hash(data: data).map { String(format:"%02x",$0) }.joined()
-        let url = URL.applicationSupportDirectory.appending(path:"imports/\(id).jpg")
-        try FileManager.default.createDirectory(at:url.deletingLastPathComponent(), withIntermediateDirectories:true)
-        try data.write(to:url, options:.atomic)
-        let location = "https://local.lanyu.invalid/"+id
-        let photo = PaperPhoto(id:id,type:"local",color:nil,blurHash:nil,creator:nil,
-            urls:PhotoURLs(full:location,raw:nil,thumb:location,small:nil,wp:nil),
-            width:w,height:h,link:nil,linkable:false,heading:"本地图片")
-        mark("f:"+id,true,photo)
+        var data = source
+        // 相机原片可能依赖 HEIC 或 EXIF 方向。先按方向导出兼容版本，再计算三端共用的内容 ID。
+        let orientation = info[kCGImagePropertyOrientation] as? Int ?? 1
+        if ![UTType.jpeg, .png, .webP].contains(where: { $0.identifier == type }) || orientation != 1 {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 6144
+            ]
+            guard let image = CGImageSourceCreateThumbnailAtIndex(input, 0, options as CFDictionary),
+                  let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.96) else {
+                throw URLError(.cannotDecodeContentData)
+            }
+            data = jpeg
+            width = image.width
+            height = image.height
+            print("[岚屿] 已按拍摄方向转换导入图片 \(width)×\(height)")
+        }
+        guard data.count <= 64 << 20, width <= 100_000_000 / height else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        let id = "local-" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let url = URL.applicationSupportDirectory.appending(path: "imports/\(id).jpg")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+        let location = "https://local.lanyu.invalid/" + id
+        return PaperPhoto(id: id, type: "local", color: nil, blurHash: nil, creator: nil,
+            urls: PhotoURLs(full: location, raw: nil, thumb: location, small: nil, wp: nil),
+            width: width, height: height, link: nil, linkable: false, heading: "本地图片")
     }
 }

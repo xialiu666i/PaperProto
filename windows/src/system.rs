@@ -421,11 +421,14 @@ fn prepare_desktop(photo: &Photo, file: &Path, s: &Settings) -> Result<PathBuf> 
         .and_then(Value::as_u64)
         .unwrap_or(50)
         .min(100);
-    if focus == 50 && !s.blur && s.dim == 0 {
+    // 导入文件以内容 ID 命名。PNG / WebP 可能也用 .jpg 后缀，按文件头解码并生成桌面副本。
+    let reader = image::ImageReader::open(file)?.with_guessed_format()?;
+    let jpeg = reader.format() == Some(image::ImageFormat::Jpeg);
+    if jpeg && focus == 50 && !s.blur && s.dim == 0 {
         return Ok(file.into());
     }
     let (sw, sh) = display_size();
-    let (w, h) = image::image_dimensions(file)?;
+    let (w, h) = reader.into_dimensions()?;
     ensure!(
         u64::from(w) * u64::from(h) <= 60_000_000,
         "处理的图片尺寸过大"
@@ -433,7 +436,14 @@ fn prepare_desktop(photo: &Photo, file: &Path, s: &Settings) -> Result<PathBuf> 
     let cw = (u64::from(h) * u64::from(sw) / u64::from(sh)).clamp(1, w as u64) as u32;
     let ch = (u64::from(w) * u64::from(sh) / u64::from(sw)).clamp(1, h as u64) as u32;
     let offset = |gap: u32| (u64::from(gap) * focus / 100) as u32;
-    let mut image = image::open(file)?.crop_imm(offset(w - cw), offset(h - ch), cw, ch);
+    let image = image::ImageReader::open(file)?
+        .with_guessed_format()?
+        .decode()?;
+    let mut image = if focus == 50 && !s.blur && s.dim == 0 {
+        image
+    } else {
+        image.crop_imm(offset(w - cw), offset(h - ch), cw, ch)
+    };
     if s.dim > 0 {
         image = image.brighten(-i32::from(s.dim) * 255 / 100);
     }
@@ -444,7 +454,7 @@ fn prepare_desktop(photo: &Photo, file: &Path, s: &Settings) -> Result<PathBuf> 
     if current().as_ref() == Some(&dest) {
         dest = home().join("desktop-b.jpg");
     }
-    image.save(&dest)?;
+    image.into_rgb8().save(&dest)?;
     Ok(dest)
 }
 
@@ -546,7 +556,8 @@ pub fn rotate(automatic: bool) -> Result<()> {
             r.photo
                 .as_ref()
                 .filter(|p| {
-                    !library.blocked(p)
+                    crate::vault::available(p)
+                        && !library.blocked(p)
                         && p.matches(&s.rotation_filter(), &s.auto_change.orientation, screen)
                 })
                 .map(|p| (k, p))

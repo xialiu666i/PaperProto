@@ -60,7 +60,7 @@ impl Vault {
         self.rows(prefix, on)
             .into_iter()
             .filter_map(|(_, r)| r.photo.as_ref())
-            .filter(|p| ids.insert(&p.id))
+            .filter(|p| ids.insert(&p.id) && available(p))
             .cloned()
             .collect()
     }
@@ -87,7 +87,13 @@ impl Vault {
             );
             self.mark(format!("cover:{name}"), true, None, &cover);
         }
-        for photo in self.photos(&format!("m:{old}:"), true) {
+        // 改名必须带上未下载的云端成员，否则下一台设备同步后会丢失分组。
+        let members: Vec<_> = self
+            .rows(&format!("m:{old}:"), true)
+            .into_iter()
+            .filter_map(|(_, r)| r.photo.clone())
+            .collect();
+        for photo in members {
             if let Some(name) = new {
                 self.mark(format!("m:{name}:{}", photo.id), true, Some(&photo), "");
             }
@@ -213,8 +219,13 @@ pub fn imported(p: &Photo) -> Option<std::path::PathBuf> {
     (hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()))
         .then(|| home().join("imports").join(format!("{}.jpg", p.id)))
 }
+pub fn available(p: &Photo) -> bool {
+    !p.id.starts_with("local-") || imported(p).is_some_and(|file| file.is_file())
+}
 pub fn import(path: &Path) -> Result<Photo> {
-    let (w, h) = image::image_dimensions(path)?;
+    let (w, h) = image::ImageReader::open(path)?
+        .with_guessed_format()?
+        .into_dimensions()?;
     ensure!(
         u64::from(w) * u64::from(h) <= 100_000_000 && path.metadata()?.len() <= 64 << 20,
         "图片过大"

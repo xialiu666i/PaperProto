@@ -158,7 +158,7 @@ struct Ui {
     shelf_photos: Vec<Photo>,
     search: String,
     syncing: bool,
-    sync_pending: bool,
+    sync_pending: Option<bool>,
     prompt: Option<library::Prompt>,
     connection: Option<crate::cloud::Config>,
     code: Option<qrcode::QrCode>,
@@ -217,7 +217,7 @@ impl Ui {
             shelf_photos: vec![],
             search: String::new(),
             syncing: false,
-            sync_pending: false,
+            sync_pending: None,
             prompt: None,
             connection: None,
             code: None,
@@ -520,9 +520,8 @@ impl Ui {
                     }
                     _ => {}
                 }
-                if self.sync_pending {
-                    self.sync_pending = false;
-                    self.start_sync(false);
+                if let Some(manual) = self.sync_pending.take() {
+                    self.start_sync(manual);
                 }
             }
             Event::Applied(result) => {

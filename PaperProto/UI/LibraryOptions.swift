@@ -67,7 +67,7 @@ struct CloudSettings: View {
                             HStack {
                                 Button("上一张") { cloud.send(key,action:"previous") }
                                 Button("下一张") { cloud.send(key,action:"next") }
-                                if let photo=row.photo {NavigationLink("查看",value:photo)}
+                                if let photo=row.photo, library.available(photo) {NavigationLink("查看",value:photo)}
                             }.buttonStyle(.borderless)
                         }
                     }
@@ -121,7 +121,7 @@ struct LibraryOptions: View {
         if let url=photo.fullURL,!url.isFileURL {
             Button("备份原图",systemImage:"square.and.arrow.down") {
                 Task {
-                    do {try library.importPhoto(await ImageLoader.shared.downloadData(for:url))}
+                    do {try await library.importPhoto(await ImageLoader.shared.downloadData(for:url))}
                     catch {library.failure="备份失败，请稍后重试"}
                 }
             }
@@ -222,7 +222,7 @@ struct ShelfHeader: View {
                 for item in items {
                     do {
                         guard let data=try await item.loadTransferable(type:Data.self) else { failed+=1; continue }
-                        try library.importPhoto(data)
+                        try await library.importPhoto(data)
                     } catch { failed+=1 }
                 }
                 shelf="本地"

@@ -13,7 +13,11 @@ struct FavoritesView: View {
         let items: [PaperPhoto]
         switch shelf {
         case "待换": items=library.photos("q:"+library.device+":")
-        case "常用": items=library.photos("h:").sorted {library.uses($0)>library.uses($1)}
+        case "常用":
+            let counts = library.rows("h:").reduce(into: [String:Int]()) { map, row in
+                if let id = row.value.photo?.id { map[id, default: 0] += 1 }
+            }
+            items = library.photos("h:").sorted { counts[$0.id, default: 0] > counts[$1.id, default: 0] }
         case "今日精选": items=library.daily
         case "历史": items=library.photos("h:")
         case "最近删除": items=library.photos("f:",on:false)

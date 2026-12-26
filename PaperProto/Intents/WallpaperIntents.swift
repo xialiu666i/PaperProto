@@ -44,7 +44,7 @@ struct RandomWallpaperIntent: AppIntent {
             let library=LibraryStore.shared
             return library.rows("q:"+library.device+":").reversed().first { row in
                 guard let p=row.value.photo else {return false}
-                return !library.blocked(p) && options.filter.matches(p)
+                return library.available(p) && !library.blocked(p) && options.filter.matches(p)
             }
         }
         let photo:PaperPhoto?

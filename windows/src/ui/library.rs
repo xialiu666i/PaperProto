@@ -227,7 +227,8 @@ impl Ui {
     }
     pub(super) fn start_sync(&mut self, manual: bool) {
         if self.syncing {
-            self.sync_pending = true;
+            // 同步过程中手动发送的命令，不能被后续收藏触发的自动请求降级。
+            self.sync_pending = Some(manual || self.sync_pending.unwrap_or(false));
             return;
         }
         if !manual && !cloud::config().is_ok_and(|cfg| cfg.auto) {
@@ -795,6 +796,7 @@ impl Ui {
                 .photo
                 .clone()
                 .ok_or_else(|| anyhow::anyhow!("设备尚未记录壁纸"))?;
+            ensure!(vault::available(&current), "请先同步本地原图");
             self.open(current, None);
             return Ok(());
         }
