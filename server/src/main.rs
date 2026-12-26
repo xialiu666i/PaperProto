@@ -1,5 +1,6 @@
 //! Private, single-node store. The client uses the same ETag protocol on WebDAV.
 mod backup;
+mod events;
 use anyhow::{ensure, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -78,7 +79,12 @@ fn serve(
             if body.len() as u64 > limit {
                 return Ok(reply(413, vec![]));
             }
-            if !image {
+            if image {
+                // 路径中的摘要也是恢复时的身份标识，拒绝占用正确文件名的损坏上传。
+                if body.is_empty() || format!("/image-{:x}.jpg", Sha256::digest(&body)) != path {
+                    return Ok(reply(422, vec![]));
+                }
+            } else {
                 let valid = serde_json::from_slice::<Value>(&body)
                     .is_ok_and(|v| v["version"] == 1 && v["records"].is_object());
                 if !valid {
@@ -142,18 +148,37 @@ fn main() -> Result<()> {
     }
     let bind = env::var("LANYU_BIND").unwrap_or_else(|_| "127.0.0.1:8787".into());
     let server = Arc::new(Server::http(&bind).map_err(|e| anyhow::anyhow!("{e}"))?);
+    let events = events::Watchers::new();
     let mut workers = Vec::new();
     for _ in 0..4 {
         let mut db = connect(&path)?;
         let (server, accounts) = (server.clone(), accounts.clone());
+        let events = events.clone();
         workers.push(std::thread::spawn(move || {
             for mut req in server.incoming_requests() {
+                if req.method() == &Method::Head
+                    && req.url() == LIBRARY
+                    && header(&req, "X-Lanyu-Wait") == Some("20")
+                {
+                    if let Some(owner) = authorize(&req, &accounts) {
+                        events.listen(req, &db, owner);
+                        continue;
+                    }
+                }
                 let response = serve(&mut req, &mut db, &accounts).unwrap_or_else(|e| {
                     eprintln!("storage error {e}");
                     reply(500, vec![])
                 });
                 if response.status_code().0 == 412 {
                     eprintln!("revision conflict, client will retry")
+                }
+                if req.url() == LIBRARY
+                    && req.method() == &Method::Put
+                    && (200..300).contains(&response.status_code().0)
+                {
+                    if let Some(owner) = authorize(&req, &accounts) {
+                        events.notify(&owner);
+                    }
                 }
                 let _ = req.respond(response);
             }

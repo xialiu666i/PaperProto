@@ -458,13 +458,27 @@ fn prepare_desktop(photo: &Photo, file: &Path, s: &Settings) -> Result<PathBuf> 
     Ok(dest)
 }
 
+pub fn previous() -> Result<()> {
+    let state = crate::vault::load()?;
+    let history = state.photos(&format!("h:{}:", state.device), true);
+    let item = history
+        .get(1)
+        .ok_or_else(|| anyhow::anyhow!("还没有上一张壁纸"))?;
+    set_photo(item, None)
+}
+
 pub fn rotate(automatic: bool) -> Result<()> {
-    let _single = lock("rotation.lock")?;
     if crate::cloud::config().is_ok_and(|cfg| cfg.auto) {
         if let Err(e) = crate::cloud::sync() {
             log(&format!("轮换前同步失败，使用本机库：{e}"));
         }
     }
+    rotate_local(automatic)
+}
+
+// 接收“下一张”时已经持有同步锁，直接使用刚合并的库，避免再次同步造成递归等待。
+pub fn rotate_local(automatic: bool) -> Result<()> {
+    let _single = lock("rotation.lock")?;
     let s = settings()?;
     if automatic && s.delay(chrono::Utc::now().timestamp()) != Some(std::time::Duration::ZERO) {
         return Ok(());

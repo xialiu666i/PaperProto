@@ -78,7 +78,7 @@ class Cloud(private val app: LanyuApp) {
             val auth=Credentials.basic(account,String(cipher.doFinal(raw,12,raw.size-12)),Charsets.UTF_8)
             val client=http.newBuilder().followRedirects(false).build()
             val req=Request.Builder().url("$base/lanyu-v1.json").header("Authorization",auth).build()
-            vault.mark("d:"+vault.device,true,vault.photos("h:"+vault.device+":").firstOrNull(),name)
+            vault.mark("cap:" + vault.device, receive, text = "android")
             repeat(3) {
                 var remote=JSONObject()
                 val tag=client.newCall(req).execute().use { res ->
@@ -122,6 +122,8 @@ class Cloud(private val app: LanyuApp) {
                 check(address==base && user==account)
                 // 先在本机持久化已执行的指令，再上传确认。412 重读时由更新的确认记录阻止重放。
                 if (receive) receiveCommands()
+                val current = vault.history(app.library.settings().screen).firstOrNull()
+                vault.mark("d:" + vault.device, true, current?.takeIf { backup || !it.id.startsWith("local-") }, name)
                 val doc = vault.snapshot()
                 if (!backup) {
                     val output = doc.getJSONObject("records")

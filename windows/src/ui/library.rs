@@ -490,7 +490,7 @@ impl Ui {
             "更换连接…".into(),
             "断开同步…".into(),
             option(cfg.images, "同步本地原图"),
-            option(cfg.receive, "接收遥控指令 · 每 30 秒检查"),
+            option(cfg.receive, "接收遥控 · 自建服务监听 / WebDAV 每 30 秒"),
             "我的设备…".into(),
             "手机扫码连接…".into(),
         ];
@@ -513,7 +513,9 @@ impl Ui {
             }
             Some(5) => {
                 cfg.receive = !cfg.receive;
+                cfg.tag.clear();
                 cfg.save(None)?;
+                self.start_sync(true);
                 tray_command(RELOAD);
             }
             Some(6) => self.send_device(None)?,
@@ -779,18 +781,32 @@ impl Ui {
         };
         let (key, row) = devices[i];
         let target = &key[2..];
-        let choices = if photo.is_some() {
-            vec!["加入待换队列".into(), "远程设置壁纸".into()]
+        let can_receive = v.active(&format!("cap:{target}"));
+        let mut choices = if photo.is_some() {
+            vec!["加入待换队列".into()]
         } else {
-            vec![
-                "查看该设备最近壁纸".into(),
-                "下一张".into(),
-                "上一张".into(),
-            ]
+            vec!["查看该设备最近壁纸".into()]
         };
+        if can_receive {
+            if photo.is_some() {
+                choices.push("远程设置壁纸".into());
+            } else {
+                choices.extend(["下一张".into(), "上一张".into()]);
+            }
+        }
+        if photo.is_none() {
+            choices.push("从设备列表移除".into());
+        }
         let Some(action) = menu(self.hwnd, &choices, None) else {
             return Ok(());
         };
+        if photo.is_none() && action == choices.len() - 1 {
+            if confirm(self.hwnd, "从列表移除？该设备再次同步后会重新出现。") {
+                vault::edit(|v| v.mark(key.to_owned(), false, None, ""))?;
+                self.start_sync(true);
+            }
+            return Ok(());
+        }
         if photo.is_none() && action == 0 {
             let current = row
                 .photo

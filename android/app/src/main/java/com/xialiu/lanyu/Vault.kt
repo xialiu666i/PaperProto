@@ -71,6 +71,8 @@ class Vault(private val prefs: SharedPreferences, val available: (Photo) -> Bool
     fun photos(prefix: String, on: Boolean = true) = entries(prefix,on)
         .mapNotNull { it.second.optJSONObject("photo")?.photo() }.distinctBy { it.id }.filter(available)
 
+    fun acceptsCommands(deviceKey: String) = active("cap:" + deviceKey.removePrefix("d:"))
+
     fun history(screen: Screen) = entries("h:$device:").filter { (_, row) ->
         val target = row.text("text")
         // 旧记录没有屏幕标识。分屏时“上一张”以桌面为准，跳过插在中间的锁屏记录。

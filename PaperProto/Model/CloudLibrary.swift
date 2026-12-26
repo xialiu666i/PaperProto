@@ -91,7 +91,11 @@ final class CloudLibrary: ObservableObject {
                 throw URLError(.userAuthenticationRequired)
             }
             let library = LibraryStore.shared
-            library.mark("d:"+library.device,true,library.photos("h:\(library.device):").first,text:name,save:false)
+            let current = library.photos("h:\(library.device):").first
+            let share = images || current?.id.hasPrefix("local-") != true
+            library.mark("d:" + library.device, true, share ? current : nil, text: name, save: false)
+            // iOS 通过系统快捷指令取图，只向其他设备公布待换队列。
+            library.mark("cap:" + library.device, false, text: "ios", save: false)
             var get = URLRequest(url:base.appending(path:"lanyu-v1.json"),timeoutInterval:30)
             let auth = Data((account+":"+password).utf8).base64EncodedString()
             get.setValue("Basic "+auth,forHTTPHeaderField:"Authorization")

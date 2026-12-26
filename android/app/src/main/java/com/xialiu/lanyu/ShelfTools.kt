@@ -115,7 +115,7 @@ fun PhotoOptions(model:LanyuModel,photo:Photo) {
             for((key,device) in vault.entries("d:").filter {it.first!="d:"+vault.device}) {
                 val label=device.text("text")
                 DropdownMenuItem({Text("加入待换 · $label")},{model.sendDevice(key,"queue",photo);opened=false})
-                DropdownMenuItem({Text("远程设置 · $label")},{model.sendDevice(key,"set",photo);opened=false})
+                if (vault.acceptsCommands(key)) DropdownMenuItem({Text("远程设置 · $label")},{model.sendDevice(key,"set",photo);opened=false})
             }
             for(name in vault.groups) {
                 val key="m:$name:"+photo.id
@@ -179,11 +179,19 @@ fun CloudSettings(model:LanyuModel) {
                 for ((key,row) in model.vault.entries("d:").filter {it.first!="d:"+model.vault.device}) {
                     Text(row.text("text")+" · "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(row.getLong("at"))))
                     Row {
-                        TextButton({model.sendDevice(key,"previous")}){Text("上一张")}
-                        TextButton({model.sendDevice(key,"next")}){Text("下一张")}
-                        row.optJSONObject("photo")?.photo()?.let {photo->
+                        if (model.vault.acceptsCommands(key)) {
+                            TextButton({model.sendDevice(key,"previous")}){Text("上一张")}
+                            TextButton({model.sendDevice(key,"next")}){Text("下一张")}
+                        } else {
+                            Text("仅接收待换队列", style = MaterialTheme.typography.bodySmall)
+                        }
+                        row.optJSONObject("photo")?.photo()?.takeIf(model.vault.available)?.let {photo->
                             TextButton({edit=false;model.detail=photo}){Text("查看")}
                         }
+                        TextButton({
+                            model.vault.mark(key, false)
+                            model.editsDone()
+                        }) { Text("移除") }
                     }
                 }
                 if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)

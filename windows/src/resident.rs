@@ -39,7 +39,6 @@ const REFRESH_ICONS: u32 = WM_APP + 10;
 pub const READY: u32 = WM_APP + 11;
 pub const IPC_ROTATE_STARTED: u32 = WM_APP + 12;
 pub const SHOW_CURRENT: u32 = WM_APP + 14;
-pub const PREVIOUS: u32 = WM_APP + 15;
 
 pub fn post(hwnd: HWND, msg: u32, value: usize) {
     if !hwnd.is_null() {
@@ -336,13 +335,16 @@ pub fn run(background: bool) -> Result<()> {
                     }
                 }
                 WM_TIMER if msg.wParam == 3 => {
+                    // 自建服务长轮询期间复用现有接收进程，网络中断后由下一次定时器重启。
+                    if !matches!(instance(w!("Local\\Lanyu.Sync")), Ok(Some(_))) {
+                        continue;
+                    }
                     if let Ok(exe) = env::current_exe() {
                         if let Err(e) = Command::new(exe).arg("--sync").spawn() {
                             log(&format!("启动同步失败：{e}"));
                         }
                     }
                 }
-                PREVIOUS => previous(),
                 OPEN => open_ui(),
                 RELOAD => {
                     sync_timer(hwnd);
@@ -468,18 +470,13 @@ pub fn start() -> Result<()> {
             return Ok(());
         };
         if crate::cloud::config()?.receive {
-            crate::cloud::sync()?;
+            crate::cloud::poll()?;
             tell_ui(UPDATED, 0);
         }
         return Ok(());
     }
     if mode == "--previous" {
-        let state = crate::vault::load()?;
-        let history = state.photos(&format!("h:{}:", state.device), true);
-        let item = history
-            .get(1)
-            .ok_or_else(|| anyhow::anyhow!("还没有上一张壁纸"))?;
-        system::set_photo(item, None)?;
+        system::previous()?;
         tray_command(RELOAD);
         return Ok(());
     }

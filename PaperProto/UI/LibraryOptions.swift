@@ -65,8 +65,13 @@ struct CloudSettings: View {
                             Text(row.text)
                             Text(Date(timeIntervalSince1970:Double(row.at)/1000),style:.relative).font(.caption)
                             HStack {
-                                Button("上一张") { cloud.send(key,action:"previous") }
-                                Button("下一张") { cloud.send(key,action:"next") }
+                                if library.active("cap:" + key.dropFirst(2)) {
+                                    Button("上一张") { cloud.send(key,action:"previous") }
+                                    Button("下一张") { cloud.send(key,action:"next") }
+                                } else {
+                                    Text("仅接收待换队列").font(.caption)
+                                }
+                                Button("移除", role: .destructive) { library.mark(key, false) }
                                 if let photo=row.photo, library.available(photo) {NavigationLink("查看",value:photo)}
                             }.buttonStyle(.borderless)
                         }
@@ -129,7 +134,9 @@ struct LibraryOptions: View {
         ForEach(library.rows("d:").filter{$0.key != "d:"+library.device},id:\.key) { key,row in
             Menu("发送到 "+row.text) {
                 Button("加入待换队列") {CloudLibrary.shared.send(key,action:"queue",photo:photo)}
-                Button("远程设置") {CloudLibrary.shared.send(key,action:"set",photo:photo)}
+                if library.active("cap:" + key.dropFirst(2)) {
+                    Button("远程设置") {CloudLibrary.shared.send(key,action:"set",photo:photo)}
+                }
             }
         }
         ForEach(library.groups,id:\.self) { group in

@@ -143,6 +143,12 @@ impl Provider {
     }
 }
 
+fn device_entry(key: &str) -> bool {
+    ["c:", "q:", "d:", "cap:"]
+        .iter()
+        .any(|prefix| key.starts_with(prefix))
+}
+
 fn merge(first: &[u8], second: &[u8]) -> Result<Vec<u8>> {
     let mut doc = json!({"version":1,"records":{}});
     let dest = doc["records"].as_object_mut().unwrap();
@@ -151,7 +157,7 @@ fn merge(first: &[u8], second: &[u8]) -> Result<Vec<u8>> {
         ensure!(input["version"] == 1, "Unknown library version");
         for (k, row) in input["records"].as_object().context("Missing records")? {
             // Restoring a backup must never replay previous remote commands.
-            if k.starts_with("c:") || k.starts_with("q:") || k.starts_with("d:") {
+            if device_entry(k) {
                 continue;
             }
             let stamp = |r: &Value| {

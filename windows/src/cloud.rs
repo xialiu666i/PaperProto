@@ -20,6 +20,7 @@ pub struct Config {
     pub last: String,
     pub images: bool,
     pub receive: bool,
+    pub tag: String,
 }
 const FILE: &str = "sync.json";
 
@@ -31,6 +32,7 @@ impl Config {
         wide(format!("Lanyu:{}@{}", self.account, self.address))
     }
     pub fn save(&self, password: Option<&str>) -> Result<()> {
+        let _guard = lock("connection.lock")?;
         let url = url::Url::parse(&self.address)?;
         ensure!(
             url.scheme() == "https"
@@ -69,12 +71,24 @@ impl Config {
         write(FILE, self)
     }
     pub fn disconnect(&self) -> Result<()> {
+        let _guard = lock("connection.lock")?;
         write(FILE, &Self::default())?;
         unsafe {
             CredDeleteW(self.target().as_ptr(), CRED_TYPE_GENERIC, 0);
         }
         Ok(())
     }
+    fn remember_tag(&self, tag: &str) -> Result<()> {
+        let _guard = lock("connection.lock")?;
+        let mut updated = config()?;
+        if self.address == updated.address && self.account == updated.account {
+            updated.last = chrono::Local::now().format("%m-%d %H:%M").to_string();
+            updated.tag = tag.into();
+            write(FILE, &updated)?;
+        }
+        Ok(())
+    }
+
     fn auth(&self) -> Result<String> {
         let mut p = null_mut();
         let bytes = unsafe {
@@ -92,19 +106,72 @@ impl Config {
         Ok(format!("Basic {}", STANDARD.encode(payload)))
     }
 }
-pub fn sync() -> Result<()> {
-    let _guard = lock("sync.lock")?;
-    let mut cfg = config()?;
-    ensure!(cfg.address.starts_with("https://"), "请先连接同步服务");
-    let endpoint = format!("{}/lanyu-v1.json", cfg.address);
-    let auth = cfg.auth()?;
+fn client() -> ureq::Agent {
     let mut agent = ureq::AgentBuilder::new()
         .redirects(0)
         .timeout(Duration::from_secs(30));
     if let Some(proxy) = crate::system::proxy() {
         agent = agent.proxy(proxy);
     }
-    let agent = agent.build();
+    agent.build()
+}
+
+pub fn poll() -> Result<()> {
+    let agent = client();
+    // 等通知时释放同步锁，保证前台编辑能立即上传。标准 WebDAV 完成一次条件检查就退出。
+    loop {
+        let cfg = config()?;
+        if !cfg.receive || crate::resident::tray_pid() == 0 {
+            return Ok(());
+        }
+        ensure!(cfg.address.starts_with("https://"), "同步地址无效");
+        let endpoint = format!("{}/lanyu-v1.json", cfg.address);
+        let mut head = agent
+            .head(&endpoint)
+            .set("Authorization", &cfg.auth()?)
+            .set("X-Lanyu-Wait", "20");
+        if !cfg.tag.is_empty() {
+            head = head.set("If-None-Match", &cfg.tag);
+        }
+        let start = std::time::Instant::now();
+        let response = match head.call() {
+            Ok(r) => r,
+            Err(ureq::Error::Status(404 | 405 | 501, _)) => return sync_inner(true),
+            Err(_) => bail!("接收设备变更失败"),
+        };
+        let wait = response.header("X-Lanyu-Wait") == Some("20");
+        match response.status() {
+            200 if cfg.tag.is_empty() || response.header("ETag") != Some(cfg.tag.as_str()) => {
+                if crate::resident::tray_pid() == 0 {
+                    return Ok(());
+                }
+                sync_inner(true)?;
+                crate::resident::tray_command(crate::resident::RELOAD);
+            }
+            200 | 304 if start.elapsed() < Duration::from_secs(1) => return Ok(()),
+            200 | 304 => {}
+            _ => bail!("同步服务响应异常"),
+        }
+        if !wait || config()?.tag.is_empty() {
+            return Ok(());
+        }
+    }
+}
+
+pub fn sync() -> Result<()> {
+    sync_inner(false)
+}
+
+fn sync_inner(passive: bool) -> Result<()> {
+    let _guard = lock("sync.lock")?;
+    let cfg = config()?;
+    ensure!(cfg.address.starts_with("https://"), "请先连接同步服务");
+    if passive && !cfg.receive {
+        return Ok(());
+    }
+    let endpoint = format!("{}/lanyu-v1.json", cfg.address);
+    let auth = cfg.auth()?;
+    let agent = client();
     for _ in 0..3 {
         let (remote, condition, tag) = match agent.get(&endpoint).set("Authorization", &auth).call()
         {
@@ -123,6 +190,15 @@ pub fn sync() -> Result<()> {
             Err(ureq::Error::Status(404, _)) => (Document::default(), "If-None-Match", "*".into()),
             _ => bail!("读取云端失败，请检查地址和凭据"),
         };
+        let prefix = format!("c:{}:", vault::load()?.device);
+        let has_command = remote
+            .records
+            .iter()
+            .any(|(key, row)| key.starts_with(&prefix) && row.on);
+        // 遥控检查不主动上传设备时间，否则两台接收端会互相唤醒，反复重写同一份库。
+        if passive && !has_command && !cfg.auto && tag != "*" {
+            return cfg.remember_tag(&tag);
+        }
         let previous: std::collections::BTreeMap<_, _> = remote
             .records
             .iter()
@@ -138,19 +214,40 @@ pub fn sync() -> Result<()> {
         let mut result = Ok(());
         let mut state = vault::edit(|v| {
             result = v.merge(remote);
-            let current = v.photos(&format!("h:{}:", v.device), true);
-            v.mark(format!("d:{}", v.device), true, current.first(), &cfg.label);
         })?;
         result?;
         if cfg.images {
             transfer_images(&cfg, &agent, &auth, &state, &previous)?;
-        } else {
+        }
+        if passive && !has_command && tag != "*" {
+            return cfg.remember_tag(&tag);
+        }
+        let latest = config()?;
+        ensure!(
+            latest.address == cfg.address && latest.account == cfg.account,
+            "账号已切换"
+        );
+        if cfg.receive && latest.receive && has_command {
+            receive(&state)?;
+        }
+        // 将执行结果和新壁纸在同一轮提交，遇到 412 时本机确认记录会阻止重复执行。
+        state = vault::edit(|v| {
+            let current = v.photos(&format!("h:{}:", v.device), true);
+            let photo = current
+                .first()
+                .filter(|p| cfg.images || vault::imported(p).is_none());
+            v.mark(format!("d:{}", v.device), true, photo, &cfg.label);
+            v.mark(format!("cap:{}", v.device), cfg.receive, None, "windows");
+        })?;
+        if !cfg.images {
             // 未开启原图同步的设备透传其他设备备份的记录，避免把云端备份清空。
             state
                 .doc
                 .records
                 .retain(|_, r| r.photo.as_ref().and_then(vault::imported).is_none());
-            state.doc.records.extend(previous);
+            for (key, row) in previous {
+                state.doc.records.entry(key).or_insert(row);
+            }
         }
         let sent = agent
             .put(&endpoint)
@@ -160,15 +257,7 @@ pub fn sync() -> Result<()> {
             .send_bytes(&serde_json::to_vec(&state.doc)?);
         match sent {
             Ok(r) if (200..300).contains(&r.status()) => {
-                let updated = config()?;
-                if updated.address == cfg.address && updated.account == cfg.account {
-                    cfg = updated;
-                    cfg.last = chrono::Local::now().format("%m-%d %H:%M").to_string();
-                    write(FILE, &cfg)?;
-                }
-                if cfg.receive && config()?.receive {
-                    receive(&state)?;
-                }
+                cfg.remember_tag(r.header("ETag").unwrap_or_default())?;
                 log("壁纸库同步完成");
                 return Ok(());
             }
@@ -187,6 +276,7 @@ fn transfer_images(
     previous: &std::collections::BTreeMap<String, vault::Record>,
 ) -> Result<()> {
     use sha2::{Digest, Sha256};
+    use std::io::Write;
     let mut known = std::collections::HashSet::new();
     for row in previous.values() {
         if let Some(photo) = &row.photo {
@@ -220,19 +310,38 @@ fn transfer_images(
             }
         } else if known.contains(&photo.id) {
             let response = agent.get(&url).set("Authorization", auth).call()?;
-            let mut bytes = Vec::new();
-            response
-                .into_reader()
-                .take((64 << 20) + 1)
-                .read_to_end(&mut bytes)?;
-            ensure!(
-                bytes.len() <= 64 << 20 && format!("{:x}", Sha256::digest(&bytes)) == hash,
-                "备份原图校验失败"
-            );
+            ensure!(response.status() == 200, "无法下载原图");
             std::fs::create_dir_all(home().join("imports"))?;
             let tmp = file.with_extension("part");
-            std::fs::write(&tmp, bytes)?;
-            std::fs::rename(tmp, file)?;
+            let result = (|| -> Result<()> {
+                let mut input = response.into_reader();
+                let mut output = std::fs::File::create(&tmp)?;
+                let mut digest = Sha256::new();
+                let mut buffer = [0; 65536];
+                let mut size = 0;
+                loop {
+                    let count = input.read(&mut buffer)?;
+                    if count == 0 {
+                        break;
+                    }
+                    size += count;
+                    ensure!(size <= 64 << 20, "备份文件过大");
+                    digest.update(&buffer[..count]);
+                    output.write_all(&buffer[..count])?;
+                }
+                drop(output);
+                ensure!(
+                    format!("{:x}", digest.finalize()) == hash,
+                    "备份原图校验失败"
+                );
+                std::fs::rename(&tmp, file)?;
+                log("备份原图校验并恢复完成");
+                Ok(())
+            })();
+            if result.is_err() {
+                let _ = std::fs::remove_file(tmp);
+            }
+            result?;
         }
     }
     Ok(())
@@ -249,10 +358,14 @@ fn receive(state: &vault::Vault) -> Result<()> {
     {
         if chrono::Utc::now().timestamp_millis() - row.at < 86_400_000 {
             match row.text.as_str() {
-                "next" => resident::tray_command(resident::CHANGE),
-                "previous" => resident::tray_command(resident::PREVIOUS),
+                "next" => system::rotate_local(false)?,
+                "previous" => system::previous()?,
                 "set" => {
-                    let Some(p) = row.photo.as_ref().filter(|p| !state.blocked(p)) else {
+                    let Some(p) = row
+                        .photo
+                        .as_ref()
+                        .filter(|p| vault::available(p) && !state.blocked(p))
+                    else {
                         continue;
                     };
                     if vault::imported(p).is_none()
@@ -261,10 +374,10 @@ fn receive(state: &vault::Vault) -> Result<()> {
                         continue;
                     }
                     system::set_photo(p, None)?;
-                    resident::tray_command(resident::RELOAD);
                 }
                 _ => continue,
             }
+            resident::tray_command(resident::RELOAD);
             log("已处理绑定设备发送的换图请求");
         }
         vault::edit(|v| v.mark(key.to_owned(), false, None, "done"))?;
