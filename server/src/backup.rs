@@ -218,7 +218,7 @@ pub fn run(action: &str, owner: &str, file: &str) -> Result<()> {
                     .as_object()
                     .context("Missing local records")?
                 {
-                    if k.starts_with("d:") || k.starts_with("c:") || k.starts_with("q:") {
+                    if device_entry(k) {
                         doc["records"][k] = r.clone();
                     }
                 }
@@ -245,4 +245,5 @@ fn restore_respects_deletions_and_skips_commands() {
     let value: Value = serde_json::from_slice(&merge(local, cloud).unwrap()).unwrap();
     assert_eq!(value["records"]["f:a"]["on"], false);
     assert!(value["records"]["c:b:1"].is_null());
+    assert!(device_entry("cap:local"));
 }
