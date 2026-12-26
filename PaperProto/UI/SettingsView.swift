@@ -143,6 +143,7 @@ struct SettingsView: View {
             }
             .font(.subheadline.weight(.medium))
 
+            NavigationLink {PlansView()} label:{Label("我的方案",systemImage:"bookmark")}
             Picker("轮换方案",selection:$smart){
                 Text("原有图库").tag(0)
                 Text("晨光、极简、日落与星空").tag(1)

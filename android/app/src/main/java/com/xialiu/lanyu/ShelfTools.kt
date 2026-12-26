@@ -229,3 +229,32 @@ fun BulkActions(model:LanyuModel,photos:List<Photo>) {
         TextButton(model::finishSelection){Text("取消")}
     }
 }
+
+@Composable
+fun SavedPlans(model:LanyuModel) {
+    var save by remember {mutableStateOf(false)}
+    var name by remember {mutableStateOf("")}
+    var show by remember {mutableStateOf(false)}
+    val plans=remember(model.revision){model.vault.entries("p:")}
+    Option("我的方案",Icons.Rounded.Bookmarks,"${plans.size} 个",{show=true})
+    if(show) {
+        AlertDialog({show=false},title={Text("我的方案")},text={
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("保存图库、关键词、清晰度和轮换规则，应用时沿用本机的屏幕比例与时间间隔。")
+                for((key,row) in plans){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        TextButton({model.loadPlan(row);show=false},Modifier.weight(1f)){Text(key.removePrefix("p:"))}
+                        IconButton({model.vault.mark(key,false);model.editsDone()}){Icon(Icons.Rounded.Delete,"删除方案")}
+                    }
+                }
+            }
+        },confirmButton={TextButton({save=true;show=false}){Text("保存当前设置")}},dismissButton={TextButton({show=false}){Text("关闭")}})
+    }
+    if(save) AlertDialog({save=false},title={Text("保存当前方案")},text={
+        OutlinedTextField(name,{name=it},singleLine=true,label={Text("名称")})
+    },confirmButton={
+        TextButton({model.savePlan(name.trim());save=false;name=""},enabled=name.trim().length in 1..40){
+            Text(if(plans.any {it.first=="p:"+name.trim()})"覆盖同名方案" else "保存")
+        }
+    })
+}

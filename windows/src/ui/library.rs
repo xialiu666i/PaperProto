@@ -4,6 +4,7 @@ use crate::{cloud, vault};
 #[derive(Clone, Copy)]
 pub(super) enum Field {
     Group,
+    Plan,
     Search,
     Server,
     Account,
@@ -30,6 +31,7 @@ impl Drop for Prompt {
 impl Ui {
     pub(super) fn ask(&mut self, field: Field, initial: &str) -> Result<()> {
         let label = match field {
+            Field::Plan => "保存当前图库和轮换规则 · 方案名称",
             Field::Edge => "自定义最小长边（像素，0 表示不限）",
             Field::Group => "新建收藏夹",
             Field::Search => "搜索标题、作者、分辨率或来源",
@@ -143,6 +145,18 @@ impl Ui {
                 self.search = value.to_lowercase();
                 self.update_shelf()?;
                 self.offset = 0;
+            }
+            Field::Plan => {
+                ensure!(
+                    !value.is_empty() && value.chars().count() <= 40,
+                    "请输入 1–40 个字"
+                );
+                let key = format!("p:{value}");
+                if vault::load()?.active(&key) && !confirm(self.hwnd, "覆盖同名方案？") {
+                    return Ok(());
+                }
+                let text = crate::vault::plan(&self.settings);
+                self.edit_library(|v| v.mark(key, true, None, &text))?;
             }
             Field::Edge => {
                 let edge = value
@@ -570,9 +584,38 @@ impl Ui {
             option(s.prefetch, "预下载下一张"),
         ];
         choices.push("轮换指定收藏夹…".into());
+        choices.push("保存当前方案…".into());
+        let vault = vault::load()?;
+        let plans = vault.rows("p:", true);
+        choices.extend(plans.iter().map(|(key, _)| format!("方案 · {}", &key[2..])));
         let Some(i) = menu(self.hwnd, &choices, None) else {
             return Ok(());
         };
+        if i == 12 {
+            return self.ask(Field::Plan, "");
+        }
+        if i > 12 {
+            let (key, row) = plans[i - 13];
+            match menu(self.hwnd, &["应用到本机".into(), "删除方案".into()], None) {
+                Some(0) => {
+                    let mut current = self.settings.clone();
+                    crate::vault::apply_plan(&mut current, &row.text)?;
+                    self.save(|s| {
+                        s.gallery = current.gallery;
+                        s.auto_sources = current.auto_sources;
+                        s.smart = current.smart;
+                        s.avoid_days = current.avoid_days;
+                        s.random_source = current.random_source;
+                        s.start_cursor = None;
+                    })?;
+                    self.start_page(1, false);
+                    self.notify("已应用轮换方案");
+                }
+                Some(1) => self.edit_library(|v| v.mark(key.to_owned(), false, None, ""))?,
+                _ => {}
+            }
+            return Ok(());
+        }
         if i == 11 {
             self.execute(Tab(1))?;
             return self.shelf_menu();

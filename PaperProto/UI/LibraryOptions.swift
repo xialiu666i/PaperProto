@@ -258,3 +258,39 @@ struct DiscoverFilters: View {
         }
     }
 }
+
+struct PlansView:View {
+    @EnvironmentObject private var library:LibraryStore
+    @EnvironmentObject private var settings:SettingsStore
+    @State private var name=""
+    @State private var message=""
+    var body:some View {
+        Form {
+            Section("保存当前设置"){
+                TextField("方案名称",text:$name)
+                Button(library.active("p:"+name) ? "覆盖同名方案":"保存方案"){
+                    do {
+                        let data=try JSONEncoder().encode(RotationPlan(settings:settings))
+                        library.mark("p:"+name.trimmingCharacters(in:.whitespacesAndNewlines),true,text:String(decoding:data,as:UTF8.self))
+                        message="已保存"
+                        name=""
+                    } catch {message="保存失败"}
+                }.disabled(name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || name.count>40)
+            }
+            Section {
+                ForEach(library.rows("p:"),id:\.key){ key,row in
+                    Button(String(key.dropFirst(2))){
+                        do {
+                            let plan=try JSONDecoder().decode(RotationPlan.self,from:Data(row.text.utf8))
+                            try plan.apply(settings)
+                            message="已应用 "+key.dropFirst(2)
+                        } catch {message="方案格式不兼容"}
+                    }
+                    .swipeActions { Button("删除",role:.destructive){library.mark(key,false)} }
+                }
+            } header:{Text("点按应用，左滑删除")} footer:{Text("同步图库、关键词、清晰度和轮换规则。保留本机屏幕比例及自动化。")}
+            if !message.isEmpty {Text(message)}
+        }
+        .navigationTitle("我的方案")
+    }
+}

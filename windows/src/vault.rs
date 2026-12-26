@@ -1,4 +1,4 @@
-use crate::data::{home, lock, read, write, Photo, Urls};
+use crate::data::{home, lock, read, selected, write, Photo, Settings, Urls};
 use anyhow::{ensure, Result};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -220,6 +220,64 @@ pub fn import(path: &Path) -> Result<Photo> {
     Ok(p)
 }
 
+const MODES: [&str; 4] = ["", "time", "week", "dark"];
+pub fn plan(s: &Settings) -> String {
+    let f = &s.gallery;
+    serde_json::json!({
+        "sources":selected(&f.source).join(","),
+        "rotation":s.auto_sources.as_deref().map(|v|selected(v).join(",")).unwrap_or_default(),
+        "mode":MODES.iter().position(|k|*k==s.smart).unwrap_or(0),
+        "days":s.avoid_days,"favorites":s.random_source=="favorites",
+        "keyword":f.keyword,"color":f.color,"edge":f.min_edge,"hd":f.high_resolution,"topic":f.topic
+    })
+    .to_string()
+}
+pub fn apply_plan(s: &mut Settings, text: &str) -> Result<()> {
+    let value: serde_json::Value = serde_json::from_str(text)?;
+    let string = |k: &str| value[k].as_str().unwrap_or("").to_owned();
+    let sources = selected(&string("sources"));
+    let rotation = selected(&string("rotation"));
+    let mode = value["mode"].as_u64().unwrap_or_default() as usize;
+    let days = value["days"].as_i64().unwrap_or_default();
+    ensure!(
+        !sources.is_empty() && mode < MODES.len() && matches!(days, 0 | 7 | 30),
+        "方案内容无效"
+    );
+    s.gallery.source = sources.join(",");
+    s.auto_sources = (!rotation.is_empty()).then(|| rotation.join(","));
+    s.smart = MODES[mode].into();
+    s.avoid_days = days;
+    s.random_source = if value["favorites"] == true {
+        "favorites"
+    } else {
+        "online"
+    }
+    .into();
+    s.gallery.keyword = string("keyword");
+    s.gallery.topic = string("topic");
+    if s.gallery.topic == "all" {
+        s.gallery.topic.clear();
+    }
+    s.gallery.color = string("color");
+    s.gallery.high_resolution = value["hd"] == true;
+    s.gallery.min_edge = value["edge"].as_u64().unwrap_or_default().min(99999) as u32;
+    Ok(())
+}
+#[test]
+fn plan_does_not_replace_local_screen_or_timer() {
+    let mut s = Settings {
+        feed_orientation: "ultrawide".into(),
+        smart: "week".into(),
+        ..Default::default()
+    };
+    s.auto_change.interval_minutes = 360;
+    let text = plan(&s);
+    s.smart.clear();
+    apply_plan(&mut s, &text).unwrap();
+    assert_eq!(s.smart, "week");
+    assert_eq!(s.auto_change.interval_minutes, 360);
+    assert_eq!(s.feed_orientation, "ultrawide");
+}
 #[test]
 fn offline_changes_merge_and_deletions_survive() {
     let mut local = Vault::default();

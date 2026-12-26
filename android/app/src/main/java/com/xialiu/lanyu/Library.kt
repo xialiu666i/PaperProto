@@ -110,6 +110,30 @@ class Library(private val prefs: SharedPreferences) {
 
     val favorites: List<Photo> get() = vault.photos("f:")
 
+    // 跨端方案使用稳定的图源名。时间间隔、设备比例、目标屏幕均由接收端决定。
+    fun savePlan(name:String, s:Settings) {
+        fun ids(values:Set<Source>)=values.joinToString(","){if(it==Source.Photo)"photography" else it.name.lowercase()}
+        val plan=JSONObject().put("sources",ids(s.filter.sources)).put("rotation",if(s.followFeed)"" else ids(s.rotationSources))
+            .put("mode",s.smart).put("days",s.avoidDays).put("favorites",s.useFavorites)
+            .put("keyword",s.filter.keyword).put("color",s.filter.color).put("edge",s.filter.edge)
+            .put("hd",s.filter.highRes).put("topic",s.filter.topic.name.lowercase())
+        vault.mark("p:$name",true,text=plan.toString())
+    }
+    fun readPlan(record:JSONObject, current:Settings):Settings {
+        val plan=JSONObject(record.getString("text"))
+        fun sources(value:String)=Source.entries.filter {source->
+            (if(source==Source.Photo)"photography" else source.name.lowercase()) in value.split(",")
+        }.toSet()
+        val feed=sources(plan.getString("sources"))
+        require(feed.isNotEmpty())
+        val rotation=sources(plan.optString("rotation"))
+        return current.copy(filter=current.filter.copy(sources=feed,highRes=plan.optBoolean("hd"),
+            topic=Topic.entries.firstOrNull{it.name.equals(plan.text("topic"),true)}?:Topic.All,
+            keyword=plan.text("keyword"),color=plan.text("color").takeIf{it.matches(Regex("[0-9a-f]{6}"))}.orEmpty(),
+            edge=plan.optInt("edge").coerceIn(0,99999)),smart=plan.optInt("mode").coerceIn(0,3),
+            avoidDays=plan.optInt("days").takeIf{it==7||it==30}?:0,useFavorites=plan.optBoolean("favorites"),
+            followFeed=rotation.isEmpty(),rotationSources=rotation.ifEmpty {current.rotationSources})
+    }
     fun focus(id:String)=prefs.getFloat("crop.$id",.5f)
     fun saveFocus(id:String,value:Float) = prefs.edit { putFloat("crop.$id",value.coerceIn(0f,1f)) }
 

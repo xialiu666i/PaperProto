@@ -133,6 +133,14 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
         }
         editsDone()
     }
+    fun savePlan(name:String){
+        library.savePlan(name,settings)
+        editsDone()
+    }
+    fun loadPlan(row:org.json.JSONObject){
+        try{change(library.readPlan(row,settings));message("已应用方案")}
+        catch(e:Exception){message("方案格式有误")}
+    }
     fun previous() {
         val list=vault.photos("h:"+vault.device+":")
         val photo=list.getOrNull(1)

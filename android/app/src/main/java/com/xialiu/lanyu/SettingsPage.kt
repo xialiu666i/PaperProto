@@ -107,6 +107,7 @@ fun SettingsPage(model: LanyuModel, scroll: ScrollState, openCache: () -> Unit) 
             }
         }
         Section("轮换方案") {
+            SavedPlans(model)
             Choice("按场景选图",Icons.Rounded.Schedule, settings.smart,listOf(0,1,2,3),
                 {listOf("使用图库","分时段","工作日与周末","系统深浅色")[it]}) {
                 model.change(settings.copy(smart=it,useFavorites=if(it>0) false else settings.useFavorites))
