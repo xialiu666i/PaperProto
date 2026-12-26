@@ -38,8 +38,8 @@ targets:
       path: PaperProto/Support/Info.plist
       properties:
         CFBundleDisplayName: 岚屿
-        CFBundleShortVersionString: "1.0.0"
-        CFBundleVersion: "10"
+        CFBundleShortVersionString: "1.0.1"
+        CFBundleVersion: "11"
         CFBundleURLTypes:
           - CFBundleURLName: com.xialiu.PaperProto.wallpaper
             CFBundleURLSchemes: [lanyu-wallpaper]
@@ -73,7 +73,7 @@ targets:
       path: LanyuWidget/Info.plist
       properties:
         CFBundleDisplayName: 岚屿
-        CFBundleShortVersionString: "1.0.0"
-        CFBundleVersion: "10"
+        CFBundleShortVersionString: "1.0.1"
+        CFBundleVersion: "11"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
