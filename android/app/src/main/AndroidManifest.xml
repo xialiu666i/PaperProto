@@ -2,6 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:name=".LanyuApp"
         android:allowBackup="false"
@@ -9,6 +10,15 @@
         android:label="岚屿"
         android:theme="@style/LanyuTheme"
         android:usesCleartextTraffic="false">
+        <service android:name=".WallpaperTile" android:icon="@drawable/brand_mask"
+            android:label="岚屿 · 换一张" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <receiver android:name=".ActionReceiver" android:exported="false" />
+        <receiver android:name=".WallpaperWidget" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wallpaper_widget" />
+        </receiver>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

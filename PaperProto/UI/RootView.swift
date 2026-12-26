@@ -31,12 +31,27 @@ struct RootView: View {
                 .badge(updates.available == nil ? 0 : 1)
                 .tag(2)
         }
+        .onReceive(NotificationCenter.default.publisher(for:.init("lanyu.openLibrary"))) { _ in
+            selectedTab=1
+            UserDefaults.standard.removeObject(forKey:"lanyu.openLibrary")
+        }
         .onOpenURL { url in
-            Task { await settings.finishWallpaper(url) }
+            if url.host=="library" {selectedTab=1}
+            else if url.host=="random" {
+                Task {
+                    if let photo=try? await RandomPicker.pick(filter:settings.gallery,useFavorites:settings.randomSource == .favorites){
+                        demoPresentation=DemoPresentation(photo:photo,mode:.original)
+                    }
+                }
+            } else {Task { await settings.finishWallpaper(url) }}
         }
         .task { await handleDemoLaunchIfNeeded() }
         .task(id: scenePhase) {
             if scenePhase == .active {
+                if UserDefaults.standard.bool(forKey:"lanyu.openLibrary"){
+                    selectedTab=1
+                    UserDefaults.standard.removeObject(forKey:"lanyu.openLibrary")
+                }
                 settings.reloadWallpaperColor()
                 CloudLibrary.shared.schedule()
                 await updates.check()

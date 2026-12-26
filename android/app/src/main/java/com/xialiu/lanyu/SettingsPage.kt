@@ -33,6 +33,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsPage(model: LanyuModel, scroll: ScrollState, openCache: () -> Unit) {
     val context = LocalContext.current
+    var notify by remember {mutableStateOf(context.getSharedPreferences("lanyu",0).getBoolean("notify",false))}
+    val permission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()){
+        notify=it
+        notifications(context,it)
+    }
     val settings = model.settings
     var sources by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf<String?>(null) }
@@ -60,6 +65,10 @@ fun SettingsPage(model: LanyuModel, scroll: ScrollState, openCache: () -> Unit) 
         }
         Section("壁纸库") {
             CloudSettings(model)
+            Toggle("通知栏快捷换图",Icons.Rounded.Notifications,notify) {
+                if(it && android.os.Build.VERSION.SDK_INT>=33) permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                else {notify=it; notifications(context,it)}
+            }
             Option("恢复上一张", Icons.Rounded.History, "", model::previous)
         }
         Section("随机与自动换壁纸") {

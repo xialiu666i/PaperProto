@@ -19,8 +19,12 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: PaperProto
+      - path: LanyuWidget/OpenLibraryIntent.swift
       - path: Resources
         buildPhase: resources
+    dependencies:
+      - target: LanyuWidget
+        embed: true
     settings:
       base:
         PRODUCT_NAME: PaperProto
@@ -45,3 +49,25 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         ITSAppUsesNonExemptEncryption: false
         NSPhotoLibraryAddUsageDescription: 需要访问相册，用于把壁纸保存到你的照片中
+
+  LanyuWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: LanyuWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xialiu.PaperProto.Widget
+        DEVELOPMENT_TEAM: CG3G9Z54FT
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: LanyuWidget/Info.plist
+      properties:
+        CFBundleDisplayName: 岚屿
+        CFBundleShortVersionString: "0.5.3"
+        CFBundleVersion: "9"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

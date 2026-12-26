@@ -83,3 +83,29 @@ struct PaperShortcuts: AppShortcutsProvider {
         )
     }
 }
+
+struct AlbumWallpaperIntent: AppIntent {
+    static var title:LocalizedStringResource { "从收藏夹取壁纸" }
+    static var openAppWhenRun:Bool {false}
+    @Parameter(title:"收藏夹名称") var album:String
+    func perform() async throws -> some IntentResult & ReturnsValue<IntentFile> {
+        let photo=await MainActor.run {
+            let library=LibraryStore.shared
+            return library.members(album).filter { !library.blocked($0) && SettingsStore.shared.rotationFilter.matches($0) }.randomElement()
+        }
+        guard let photo,let url=photo.fullURL else {throw WallpaperIntentError.emptyFavorites}
+        let data=try await ImageLoader.shared.downloadData(for:url)
+        await LibraryStore.shared.remember(photo,output:true)
+        return .result(value:IntentFile(data:data,filename:"岚屿.jpg",type:.image))
+    }
+}
+
+struct ImportWallpaperIntent: AppIntent {
+    static var title:LocalizedStringResource { "导入岚屿壁纸库" }
+    static var openAppWhenRun:Bool {false}
+    @Parameter(title:"图片",supportedContentTypes:[.image]) var file:IntentFile
+    func perform() async throws -> some IntentResult {
+        try await LibraryStore.shared.importPhoto(file.data)
+        return .result()
+    }
+}

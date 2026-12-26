@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if(getSharedPreferences("lanyu",0).getBoolean("notify",false)) notifications(this,true)
         model.refreshLibrary()
         if(model.cloud.automatic) model.sync(false)
         model.checkUpdate()
