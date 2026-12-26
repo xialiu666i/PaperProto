@@ -1,4 +1,7 @@
+mod library;
 mod settings;
+use crate::vault;
+use library::Field;
 mod view;
 mod window;
 use crate::{
@@ -82,6 +85,14 @@ pub enum Action {
     ClearFavorites,
     Update,
     ReleasePage,
+    ShelfMenu,
+    Organize,
+    ShelfSearch,
+    Cloud,
+    Import,
+    PreviousWallpaper,
+    Keyword,
+    Answer(bool),
 }
 use Action::*;
 enum Event {
@@ -90,6 +101,7 @@ enum Event {
     Detail(u64, Result<Bitmap>),
     Random(Result<Box<Photo>>),
     Action(Result<String>),
+    Synced(bool, Result<()>),
     Applied(Result<()>),
     Probed(Vec<&'static str>),
     Color(Option<[u8; 3]>),
@@ -135,6 +147,13 @@ struct Ui {
     tab: usize,
     feed: Vec<Photo>,
     favorites: Vec<Photo>,
+    shelf: String,
+    shelf_photos: Vec<Photo>,
+    search: String,
+    syncing: bool,
+    sync_pending: bool,
+    prompt: Option<library::Prompt>,
+    connection: Option<crate::cloud::Config>,
     cache: Vec<Photo>,
     cells: Vec<Cell>,
     layout_width: i32,
@@ -185,6 +204,13 @@ impl Ui {
             tab: 0,
             feed: vec![],
             favorites: favorites()?,
+            shelf: "全部".into(),
+            shelf_photos: vec![],
+            search: String::new(),
+            syncing: false,
+            sync_pending: false,
+            prompt: None,
+            connection: None,
             cache: vec![],
             cells: vec![],
             layout_width: 0,
@@ -220,6 +246,7 @@ impl Ui {
         app.theme();
         app.start_page(page, false);
         app.check();
+        app.start_sync(false);
         app.extract(false);
         Ok(app)
     }
@@ -282,7 +309,7 @@ impl Ui {
     }
     fn photos(&self) -> &[Photo] {
         match self.tab {
-            1 => &self.favorites,
+            1 => &self.shelf_photos,
             2 => &self.cache,
             _ => &self.feed,
         }
@@ -468,12 +495,33 @@ impl Ui {
                     Err(e) => self.notify(e.to_string()),
                 }
             }
+            Event::Synced(manual, result) => {
+                self.syncing = false;
+                if let Err(e) = self.update_shelf() {
+                    log(&format!("更新壁纸库失败：{e}"));
+                }
+                match result {
+                    Ok(()) if manual => self.notify("同步完成"),
+                    Err(e) => {
+                        log(&format!("同步失败：{e}"));
+                        if manual {
+                            self.notify(e.to_string())
+                        }
+                    }
+                    _ => {}
+                }
+                if self.sync_pending {
+                    self.sync_pending = false;
+                    self.start_sync(false);
+                }
+            }
             Event::Applied(result) => {
                 self.working = false;
                 match result {
                     Ok(()) => {
                         self.notify("已设为桌面壁纸");
                         self.refresh_wallpaper(true);
+                        self.start_sync(false);
                     }
                     Err(e) => {
                         log(&format!("设置壁纸失败：{e:#}"));
@@ -487,6 +535,7 @@ impl Ui {
                     Ok(message) => {
                         self.notify(message);
                         self.reload();
+                        self.start_sync(false);
                         tray_command(RELOAD);
                     }
                     Err(e) => {
@@ -559,12 +608,32 @@ impl Ui {
             self.settings = s;
         }
         self.theme();
+        if let Err(e) = self.update_shelf() {
+            log(&format!("读取壁纸库失败：{e}"));
+        }
         if self.tab >= 2 {
             self.refresh_library();
         }
     }
     fn execute(&mut self, action: Action) -> Result<()> {
         match action {
+            Organize => self.organize()?,
+            ShelfMenu => self.shelf_menu()?,
+            ShelfSearch => self.ask(Field::Search, &self.search.clone())?,
+            Keyword => self.ask(Field::Keyword, &self.settings.gallery.keyword.clone())?,
+            Answer(accept) => self.answer(accept)?,
+            Import => self.import_folder(),
+            Cloud => self.cloud_menu()?,
+            PreviousWallpaper => {
+                let state = vault::load()?;
+                let items = state.photos(&format!("h:{}:", state.device), true);
+                if let Some(photo) = items.get(1) {
+                    self.open(photo.clone(), None);
+                    self.execute(Set(usize::MAX))?;
+                } else {
+                    self.notify("还没有上一张壁纸")
+                }
+            }
             Tab(tab) => {
                 if self.tab == 0 {
                     self.feed_offset = self.offset;
@@ -576,6 +645,9 @@ impl Ui {
                 self.offset = if tab == 0 { self.feed_offset } else { 0 };
                 self.layout_width = 0;
                 self.failed.clear();
+                if tab == 1 {
+                    self.update_shelf()?;
+                }
                 if tab >= 2 {
                     self.refresh_library();
                 }
@@ -587,6 +659,9 @@ impl Ui {
                         Topic(i) => s.gallery.topic = TOPICS[i].0.into(),
                         Hd => s.gallery.high_resolution = !s.gallery.high_resolution,
                         _ => s.gallery.latest = !s.gallery.latest,
+                    }
+                    if matches!(action, Topic(_)) {
+                        s.gallery.keyword.clear();
                     }
                     s.start_cursor = None;
                 })?;
@@ -699,14 +774,8 @@ impl Ui {
             }
             Favorite(i) => {
                 if let Some(photo) = self.photo(i).cloned() {
-                    let mut list = self.favorites.clone();
-                    if list.iter().any(|v| v.id == photo.id) {
-                        list.retain(|v| v.id != photo.id);
-                    } else {
-                        list.insert(0, photo);
-                    }
-                    write("favorites.json", &list)?;
-                    self.favorites = list;
+                    let key = format!("f:{}", photo.id);
+                    self.edit_library(|v| v.mark(key.clone(), !v.active(&key), Some(&photo), ""))?;
                     if self.tab == 1 {
                         self.layout_width = 0;
                     }
@@ -804,8 +873,11 @@ impl Ui {
                 });
             }
             ClearFavorites if confirm(self.hwnd, "确定清空全部收藏？") => {
-                write("favorites.json", &Vec::<Photo>::new())?;
-                self.favorites.clear();
+                self.edit_library(|v| {
+                    for p in v.photos("f:", true) {
+                        v.mark(format!("f:{}", p.id), false, Some(&p), "");
+                    }
+                })?;
             }
             ReleasePage => browse(self.hwnd, update::PAGE)?,
             Update => {

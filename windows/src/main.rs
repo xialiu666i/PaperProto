@@ -1,5 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod accent;
+#[cfg(windows)]
+mod cloud;
 mod data;
 #[cfg(windows)]
 mod draw;
@@ -15,6 +17,7 @@ mod system;
 #[cfg(windows)]
 mod ui;
 mod update;
+mod vault;
 
 fn log(message: &str) {
     use std::io::Write;

@@ -189,6 +189,7 @@ struct WallpaperDetailView: View {
 
             Spacer()
 
+            Menu { LibraryOptions(photo:photo) } label: { GlassIconLabel(systemName:"ellipsis") }
             if let link = photo.linkURL {
                 ShareLink(item: link) {
                     GlassIconLabel(systemName: "square.and.arrow.up")
@@ -319,7 +320,9 @@ struct WallpaperDetailView: View {
 
     private func handleSetWallpaperTap() {
         Haptics.tap()
-        if setShortcutImported {
+        if photo.id.hasPrefix("local-") {
+            activeSheet = .guide
+        } else if setShortcutImported {
             runSetWallpaperShortcut()
         } else {
             activeSheet = .oneTap
@@ -362,7 +365,7 @@ struct WallpaperDetailView: View {
             URLQueryItem(name: "x-error", value: cancel)
         ]
         if let runURL = components?.url {
-            settings.rememberWallpaper(url, request: request)
+            settings.rememberWallpaper(url, request: request, photo: photo)
             print("[岚屿] 启动一键设壁纸")
             UIApplication.shared.open(runURL) { opened in
                 if !opened {

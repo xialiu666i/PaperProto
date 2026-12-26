@@ -38,6 +38,7 @@ struct RootView: View {
         .task(id: scenePhase) {
             if scenePhase == .active {
                 settings.reloadWallpaperColor()
+                CloudLibrary.shared.schedule()
                 await updates.check()
             }
         }

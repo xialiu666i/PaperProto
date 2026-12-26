@@ -112,6 +112,7 @@ fun Detail(model: LanyuModel, photo: Photo, onBack: () -> Unit) {
                     CircularProgressIndicator(Modifier.padding(10.dp).size(18.dp), color = Color.White, strokeWidth = 2.dp)
                 }
                 if (!immersive) {
+                    PhotoOptions(model,photo)
                     GlassButton(Icons.Rounded.Share, "分享") {
                         val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(Intent.EXTRA_TEXT, photo.link.ifEmpty { photo.full })
@@ -193,7 +194,7 @@ fun Detail(model: LanyuModel, photo: Photo, onBack: () -> Unit) {
 }
 
 @Composable
-private fun GlassButton(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
+internal fun GlassButton(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
     IconButton(onClick, Modifier.size(46.dp).background(Glass, CircleShape)) {
         Icon(icon, label, Modifier.size(22.dp), tint = tint)
     }

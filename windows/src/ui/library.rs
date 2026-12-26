@@ -1,0 +1,392 @@
+use super::*;
+use crate::{cloud, vault};
+
+#[derive(Clone, Copy)]
+pub(super) enum Field {
+    Group,
+    Search,
+    Server,
+    Account,
+    Password,
+    Device,
+    Keyword,
+}
+
+pub(super) struct Prompt {
+    pub edit: HWND,
+    field: Field,
+    label: &'static str,
+}
+
+impl Drop for Prompt {
+    fn drop(&mut self) {
+        unsafe {
+            DestroyWindow(self.edit);
+        }
+    }
+}
+
+impl Ui {
+    pub(super) fn ask(&mut self, field: Field, initial: &str) -> Result<()> {
+        let label = match field {
+            Field::Group => "新建收藏夹",
+            Field::Search => "搜索标题、作者、分辨率或来源",
+            Field::Server => "WebDAV 或岚屿服务 · HTTPS 目录地址",
+            Field::Account => "同步账号",
+            Field::Password => "应用密码",
+            Field::Device => "本机名称",
+            Field::Keyword => "搜索 Wallhaven · 清空恢复混搭",
+        };
+        unsafe {
+            let style = WS_CHILD
+                | WS_VISIBLE
+                | ES_AUTOHSCROLL as u32
+                | if matches!(field, Field::Password) {
+                    ES_PASSWORD as u32
+                } else {
+                    0
+                };
+            let edit = CreateWindowExW(
+                WS_EX_CLIENTEDGE,
+                w!("EDIT"),
+                wide(initial).as_ptr(),
+                style,
+                0,
+                0,
+                1,
+                1,
+                self.hwnd,
+                null_mut(),
+                null_mut(),
+                null(),
+            );
+            ensure!(!edit.is_null(), "输入框创建失败");
+            SendMessageW(
+                edit,
+                WM_SETFONT,
+                GetStockObject(DEFAULT_GUI_FONT) as usize,
+                1,
+            );
+            SendMessageW(edit, windows_sys::Win32::UI::Controls::EM_SETSEL, 0, -1);
+            SetFocus(edit);
+            self.prompt = Some(Prompt { edit, field, label });
+        }
+        Ok(())
+    }
+
+    pub(super) fn draw_prompt(&self, c: &mut Canvas) {
+        let Some(prompt) = &self.prompt else { return };
+        c.hits.clear();
+        let x = (c.w - 460) / 2;
+        let y = (c.h - 190) / 2;
+        c.overlay(Rect(0, 0, c.w, c.h), 0x050608, 0, 158);
+        c.boxed(Rect(x, y, 460, 190), c.p.panel, 16);
+        c.text(
+            Rect(x + 24, y + 15, 410, 36),
+            prompt.label,
+            16,
+            true,
+            c.p.fg,
+            false,
+        );
+        unsafe {
+            SetWindowPos(
+                prompt.edit,
+                null_mut(),
+                c.px(x + 24),
+                c.px(y + 60),
+                c.px(412),
+                c.px(36),
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            );
+        }
+        c.button(Rect(x + 239, y + 126, 90, 38), "取消", false, Answer(false));
+        c.button(Rect(x + 340, y + 126, 96, 38), "确定", true, Answer(true));
+    }
+    pub(super) fn answer(&mut self, accept: bool) -> Result<()> {
+        let Some(prompt) = self.prompt.take() else {
+            return Ok(());
+        };
+        let mut data = vec![0u16; 4097];
+        let n = unsafe { GetWindowTextW(prompt.edit, data.as_mut_ptr(), data.len() as i32) };
+        let field = prompt.field;
+        drop(prompt);
+        unsafe {
+            SetFocus(self.hwnd);
+        }
+        if !accept {
+            self.connection = None;
+            return Ok(());
+        }
+        let raw = String::from_utf16_lossy(&data[..n as usize]);
+        let value = raw.trim();
+        match field {
+            Field::Group => {
+                ensure!(
+                    !value.is_empty() && value.chars().count() <= 40 && !value.contains(':'),
+                    "请输入 1–40 个字且不含冒号"
+                );
+                let photo = self.detail.as_ref().map(|d| d.photo.clone());
+                self.shelf = format!("夹 · {value}");
+                self.edit_library(|v| {
+                    v.mark(format!("g:{value}"), true, None, "");
+                    if let Some(p) = photo {
+                        v.mark(format!("f:{}", p.id), true, Some(&p), "");
+                        v.mark(format!("m:{value}:{}", p.id), true, Some(&p), "");
+                    }
+                })?;
+                self.offset = 0;
+            }
+            Field::Search => {
+                self.search = value.to_lowercase();
+                self.update_shelf()?;
+                self.offset = 0;
+            }
+            Field::Keyword => {
+                self.save(|s| {
+                    s.gallery.keyword = value.to_owned();
+                    s.start_cursor = None;
+                })?;
+                self.start_page(1, false);
+            }
+            Field::Server => {
+                let cfg = cloud::config()?;
+                self.connection = Some(cloud::Config {
+                    address: value.trim_end_matches('/').to_owned(),
+                    ..Default::default()
+                });
+                self.ask(Field::Account, &cfg.account)?;
+            }
+            Field::Account => {
+                if let Some(c) = &mut self.connection {
+                    c.account = value.into();
+                }
+                self.ask(Field::Device, &cloud::config()?.label)?;
+            }
+            Field::Device => {
+                if let Some(c) = &mut self.connection {
+                    c.label = if value.is_empty() {
+                        "Windows".into()
+                    } else {
+                        value.into()
+                    };
+                }
+                self.ask(Field::Password, "")?;
+            }
+            Field::Password => {
+                if let Some(cfg) = self.connection.take() {
+                    cfg.save(Some(&raw))?;
+                    self.start_sync(true);
+                }
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn start_sync(&mut self, manual: bool) {
+        if self.syncing {
+            self.sync_pending = true;
+            return;
+        }
+        if !manual && !cloud::config().is_ok_and(|cfg| cfg.auto) {
+            return;
+        }
+        self.syncing = true;
+        self.send.work(move || Event::Synced(manual, cloud::sync()));
+    }
+    pub(super) fn update_shelf(&mut self) -> Result<()> {
+        let v = vault::load()?;
+        self.favorites = v.photos("f:", true);
+        self.feed.retain(|p| !v.blocked(p));
+        let mut list = match self.shelf.as_str() {
+            "历史" => v.photos("h:", true),
+            "屏蔽" => v.photos("b:", true),
+            "最近删除" => v.photos("f:", false),
+            "本地" => self
+                .favorites
+                .iter()
+                .filter(|p| vault::imported(p).is_some())
+                .cloned()
+                .collect(),
+            group if group.starts_with("夹 · ") => v
+                .photos(&format!("m:{}:", group.trim_start_matches("夹 · ")), true)
+                .into_iter()
+                .filter(|p| v.active(&format!("f:{}", p.id)))
+                .collect(),
+            _ => self.favorites.clone(),
+        };
+        if !self.search.is_empty() {
+            list.retain(|p| {
+                format!(
+                    "{} {} {} {} {}",
+                    p.label(),
+                    p.creator.as_deref().unwrap_or_default(),
+                    p.source(),
+                    p.resolution(),
+                    p.id
+                )
+                .to_lowercase()
+                .contains(&self.search)
+            });
+        }
+        self.shelf_photos = list;
+        self.layout_width = 0;
+        Ok(())
+    }
+    pub(super) fn edit_library(&mut self, f: impl FnOnce(&mut vault::Vault)) -> Result<()> {
+        vault::edit(f)?;
+        self.update_shelf()?;
+        self.start_sync(false);
+        Ok(())
+    }
+    pub(super) fn shelf_menu(&mut self) -> Result<()> {
+        let v = vault::load()?;
+        let mut labels: Vec<String> = ["全部", "历史", "本地", "屏蔽", "最近删除"]
+            .map(String::from)
+            .into();
+        labels.extend(v.groups().into_iter().map(|name| format!("夹 · {name}")));
+        let count = labels.len();
+        labels.push("新建收藏夹…".into());
+        let group = self.shelf.strip_prefix("夹 · ").map(str::to_owned);
+        if let Some(g) = &group {
+            labels.push(
+                if v.active(&format!("r:{g}")) {
+                    "移出自动轮换"
+                } else {
+                    "加入自动轮换"
+                }
+                .into(),
+            );
+            labels.push("删除分组…".into());
+        }
+        let Some(index) = menu(
+            self.hwnd,
+            &labels,
+            labels.iter().position(|s| s == &self.shelf),
+        ) else {
+            return Ok(());
+        };
+        if index < count {
+            self.shelf = labels[index].clone();
+            self.offset = 0;
+            self.update_shelf()?;
+        } else if index == count {
+            self.ask(Field::Group, "")?;
+        } else if let Some(g) = group {
+            let key = format!("r:{g}");
+            if index == count + 1 {
+                let selected = !v.active(&key);
+                self.edit_library(|v| v.mark(key, selected, None, ""))?;
+                if selected {
+                    self.save(|s| s.random_source = "favorites".into())?;
+                }
+            } else if confirm(self.hwnd, "删除分组并保留其中的收藏？") {
+                self.shelf = "全部".into();
+                self.edit_library(|v| {
+                    v.mark(format!("g:{g}"), false, None, "");
+                    v.mark(key, false, None, "");
+                })?;
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn organize(&mut self) -> Result<()> {
+        let Some(photo) = self.detail.as_ref().map(|d| d.photo.clone()) else {
+            return Ok(());
+        };
+        let v = vault::load()?;
+        let groups = v.groups();
+        let mut labels = vec![
+            if v.blocked(&photo) {
+                "取消屏蔽".to_owned()
+            } else {
+                "不感兴趣".to_owned()
+            },
+            "新建收藏夹并加入…".into(),
+        ];
+        labels.extend(groups.iter().map(|g| {
+            format!(
+                "{} {g}",
+                if v.active(&format!("m:{g}:{}", photo.id)) && v.active(&format!("f:{}", photo.id))
+                {
+                    "移出"
+                } else {
+                    "加入"
+                }
+            )
+        }));
+        match menu(self.hwnd, &labels, None) {
+            Some(0) => self.edit_library(|v| {
+                v.mark(
+                    format!("b:{}", photo.id),
+                    !v.blocked(&photo),
+                    Some(&photo),
+                    "",
+                )
+            })?,
+            Some(1) => self.ask(Field::Group, "")?,
+            Some(i) => self.edit_library(|v| {
+                let key = format!("m:{}:{}", groups[i - 2], photo.id);
+                let favorite = format!("f:{}", photo.id);
+                let selected = v.active(&key) && v.active(&favorite);
+                if !selected {
+                    v.mark(favorite, true, Some(&photo), "");
+                }
+                v.mark(key, !selected, Some(&photo), "");
+            })?,
+            None => {}
+        }
+        Ok(())
+    }
+    pub(super) fn cloud_menu(&mut self) -> Result<()> {
+        ensure!(!self.syncing, "正在同步");
+        let mut cfg = cloud::config()?;
+        if cfg.address.is_empty() {
+            return self.ask(Field::Server, "https://");
+        }
+        let labels = vec![
+            format!("立即同步   {}", cfg.last),
+            if cfg.auto {
+                "关闭自动同步"
+            } else {
+                "开启自动同步"
+            }
+            .into(),
+            "更换连接…".into(),
+            "断开同步…".into(),
+        ];
+        match menu(self.hwnd, &labels, None) {
+            Some(0) => self.start_sync(true),
+            Some(1) => {
+                cfg.auto = !cfg.auto;
+                cfg.save(None)?;
+                self.start_sync(false);
+            }
+            Some(2) => self.ask(Field::Server, &cfg.address)?,
+            Some(3) if confirm(self.hwnd, "断开同步并删除本机保存的凭据？") => {
+                cfg.disconnect()?
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    pub(super) fn import_folder(&mut self) {
+        let Some(dir) = folder(self.hwnd) else { return };
+        self.task(move || {
+            let mut items = Vec::new();
+            for entry in fs::read_dir(dir)?.flatten() {
+                if entry.file_type().is_ok_and(|k| k.is_file()) {
+                    if let Ok(p) = vault::import(&entry.path()) {
+                        items.push(p);
+                    }
+                }
+            }
+            ensure!(!items.is_empty(), "目录中没有可导入的图片");
+            vault::edit(|v| {
+                for p in &items {
+                    v.mark(format!("f:{}", p.id), true, Some(p), "");
+                }
+            })?;
+            Ok(format!("已导入 {} 张本地壁纸", items.len()))
+        });
+    }
+}

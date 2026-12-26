@@ -1,0 +1,117 @@
+import UIKit
+import Security
+
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+@MainActor
+final class CloudLibrary: ObservableObject {
+    static let shared = CloudLibrary()
+    private let defaults = UserDefaults.standard
+    private let key: [String:Any] = [kSecClass as String:kSecClassGenericPassword,
+        kSecAttrService as String:"com.xialiu.PaperProto.sync",kSecAttrAccount as String:"library"]
+    private let session = URLSession(configuration:.ephemeral, delegate:NoRedirect(), delegateQueue:nil)
+    @Published private(set) var status = ""
+    @Published private(set) var busy = false
+    @Published private(set) var server = UserDefaults.standard.string(forKey:"cloud.server") ?? ""
+    var account: String { defaults.string(forKey:"cloud.account") ?? "" }
+    var name: String { defaults.string(forKey:"cloud.name") ?? "iPhone" }
+    var automatic: Bool { defaults.bool(forKey:"cloud.auto") }
+    var last: Date? { defaults.object(forKey:"cloud.last") as? Date }
+    private var pending: Task<Void,Never>?
+    private var again = false
+
+    func configure(address: String, user: String, password: String, label: String, auto: Bool) throws {
+        guard let url = URL(string:address), url.scheme == "https", url.host != nil,
+              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              !user.isEmpty, !user.contains(":"), !password.isEmpty || (server == address && user == account) else {
+            throw URLError(.badURL)
+        }
+        if !password.isEmpty {
+            let attributes = [kSecValueData as String:Data(password.utf8), kSecAttrAccessible as String:kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as [String:Any]
+            var result = SecItemUpdate(key as CFDictionary,attributes as CFDictionary)
+            if result == errSecItemNotFound { result = SecItemAdd(key.merging(attributes) { $1 } as CFDictionary,nil) }
+            guard result == errSecSuccess else { throw URLError(.userAuthenticationRequired) }
+        }
+        server = address
+        defaults.set(server,forKey:"cloud.server")
+        defaults.set(user,forKey:"cloud.account")
+        defaults.set(label.isEmpty ? "iPhone" : label,forKey:"cloud.name")
+        defaults.set(auto,forKey:"cloud.auto")
+    }
+
+    func disconnect() {
+        pending?.cancel()
+        SecItemDelete(key as CFDictionary)
+        for key in ["server","account","auto","last","name"] { defaults.removeObject(forKey:"cloud."+key) }
+        server = ""
+        status = ""
+    }
+
+    func schedule() {
+        guard automatic, !server.isEmpty else { return }
+        if busy { again=true; return }
+        pending?.cancel()
+        pending = Task {
+            try? await Task.sleep(for:.milliseconds(1200))
+            if !Task.isCancelled { await sync() }
+        }
+    }
+
+    func sync() async {
+        guard !busy, let base = URL(string:server), base.scheme == "https" else { return }
+        busy = true
+        defer {
+            busy = false
+            if again { again=false; schedule() }
+        }
+        do {
+            var item: CFTypeRef?
+            let query = key.merging([kSecReturnData as String:true]) { $1 }
+            guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+                  let bytes = item as? Data, let password = String(data:bytes,encoding:.utf8) else {
+                throw URLError(.userAuthenticationRequired)
+            }
+            let library = LibraryStore.shared
+            library.mark("d:"+library.device,true,library.photos("h:\(library.device):").first,text:name,save:false)
+            var get = URLRequest(url:base.appending(path:"lanyu-v1.json"),timeoutInterval:30)
+            let auth = Data((account+":"+password).utf8).base64EncodedString()
+            get.setValue("Basic "+auth,forHTTPHeaderField:"Authorization")
+            for _ in 0..<3 {
+                let (data, response) = try await session.data(for:get)
+                guard let http=response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+                var put=get
+                if http.statusCode == 404 {
+                    put.setValue("*",forHTTPHeaderField:"If-None-Match")
+                } else {
+                    guard http.statusCode == 200, data.count <= 16<<20, let tag=http.value(forHTTPHeaderField:"ETag") else {
+                        status="读取失败 HTTP \(http.statusCode)，请检查目录和 ETag"
+                        return
+                    }
+                    try library.merge(JSONDecoder().decode(LibraryDocument.self,from:data))
+                    put.setValue(tag,forHTTPHeaderField:"If-Match")
+                }
+                var doc=library.document
+                doc.records=doc.records.filter { $0.value.photo?.id.hasPrefix("local-") != true }
+                put.httpMethod="PUT"
+                put.setValue("application/json",forHTTPHeaderField:"Content-Type")
+                put.httpBody=try JSONEncoder().encode(doc)
+                let (_,result)=try await session.data(for:put)
+                let code=(result as? HTTPURLResponse)?.statusCode ?? 0
+                if code == 412 { print("[岚屿] 云端版本冲突，重新合并"); continue }
+                guard (200..<300).contains(code) else { status="上传失败 HTTP \(code)"; return }
+                defaults.set(Date(),forKey:"cloud.last")
+                status="同步完成"
+                return
+            }
+            status="多设备正在写入，稍后再试"
+        } catch {
+            status="同步失败 · \(error.localizedDescription)"
+            print("[岚屿] 同步失败 \((error as NSError).code)")
+        }
+    }
+}

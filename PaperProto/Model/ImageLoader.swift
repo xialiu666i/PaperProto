@@ -55,6 +55,9 @@ final class ImageLoader {
 
     /// 下载原始文件数据（不降采样），保存到相册时直接把原始文件交给系统
     func downloadData(for url: URL) async throws -> Data {
+        if url.isFileURL {
+            return try await Task.detached(priority:.utility) { try Data(contentsOf:url) }.value
+        }
         let (data, response) = try await session.data(from: url)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw URLError(.badServerResponse)

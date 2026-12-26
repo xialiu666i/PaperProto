@@ -16,14 +16,20 @@ import kotlinx.coroutines.ensureActive
 
 // 收藏没有可靠的主题标签，只校验方向、清晰度。在线请求失败时才回退到同图库的收藏。
 suspend fun LanyuApp.candidates(filter: Filter, favorites: Boolean): List<Photo> {
-    if (favorites) return library.favorites.filter(filter::matches).shuffled()
-    return try {
+    val vault=library.vault
+    val groups=vault.groups.filter { vault.active("r:$it") }
+    if (favorites) {
+        val pool=if(groups.isEmpty()) library.favorites else groups.flatMap { vault.members(it) }.distinctBy {it.id}
+        return pool.filter(filter::matches).filterNot { vault.active("b:"+it.id) }.shuffled()
+    }
+    val result=try {
         gallery.page(filter, 1, random = true).photos
     } catch (e: IOException) {
         if (filter.topic != Topic.All) throw e
         Log.w("Lanyu", "在线随机失败，尝试匹配的收藏")
         library.favorites.filter { it.source in filter.active && filter.matches(it) }.shuffled().ifEmpty { throw e }
     }
+    return result.filterNot { vault.active("b:"+it.id) }
 }
 
 suspend fun LanyuApp.rotate(settings: Settings): Boolean {

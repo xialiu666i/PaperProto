@@ -40,6 +40,7 @@ struct RandomWallpaperIntent: AppIntent {
         }
 
         let data = try await ImageLoader.shared.downloadData(for: url)
+        await LibraryStore.shared.remember(photo,output:true)
         let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension
         let file = IntentFile(data: data, filename: "岚屿-\(photo.id).\(ext)", type: UTType(filenameExtension: ext) ?? .image)
         // 已导入的自动化在取图后交给系统执行，岚屿只能获知本次输出的图片。

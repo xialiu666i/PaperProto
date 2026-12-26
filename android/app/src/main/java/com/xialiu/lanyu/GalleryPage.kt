@@ -63,12 +63,14 @@ fun PhotoGrid(model: LanyuModel, photos: List<Photo>, state: LazyStaggeredGridSt
                     Text("${photos.size} 张", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (!discover && onBack==null) item(span = StaggeredGridItemSpan.FullLine) { ShelfTools(model,photos) }
             items(photos, key = { it.id }) { photo ->
                 PhotoTile(photo, photo.id in favoriteIds, panoramic, model, local = onBack != null)
             }
             item(span = StaggeredGridItemSpan.FullLine) {
                 when {
-                    !discover && photos.isEmpty() -> EmptyLibrary(onBack != null)
+                    !discover && photos.isEmpty() && onBack != null -> EmptyLibrary(true)
+                    !discover && photos.isEmpty() -> Text("这里还没有壁纸",Modifier.padding(18.dp))
                     discover && model.error != null -> Column(
                         Modifier.fillMaxWidth().padding(vertical = if (photos.isEmpty()) 100.dp else 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -191,7 +193,7 @@ private fun PhotoTile(photo: Photo, favorite: Boolean, panoramic: Boolean, model
         }) {
         val image = remember(photo, attempt, local, favorite) {
             val file = model.images.file(photo)
-            if (local || (favorite && file.isFile)) file else photo.thumb
+            if (photo.id.startsWith("local-") || local || (favorite && file.isFile)) file else photo.thumb
         }
         key(attempt) {
             AsyncImage(image, photo.title.ifEmpty { photo.author },

@@ -57,7 +57,7 @@ pub(super) fn folder(hwnd: HWND) -> Option<PathBuf> {
         let info = BROWSEINFOW {
             hwndOwner: hwnd,
             pszDisplayName: display.as_mut_ptr(),
-            lpszTitle: w!("选择壁纸缓存目录"),
+            lpszTitle: w!("选择图片目录"),
             ulFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE,
             ..Default::default()
         };
@@ -434,6 +434,17 @@ impl Ui {
     }
     fn input(&mut self, msg: &MSG) -> Option<Action> {
         // 非客户区按下后已捕获鼠标，释放时收到的是客户区消息。拖出按钮再松开应取消点击。
+        if self.prompt.is_some() {
+            if msg.message == WM_LBUTTONUP {
+                return self
+                    .hit(point(msg.lParam, crate::draw::scale(self.hwnd)))
+                    .filter(|a| matches!(a, Answer(_)));
+            }
+            if msg.message == WM_KEYDOWN && msg.wParam as u16 == VK_ESCAPE {
+                return Some(Answer(false));
+            }
+            return None;
+        }
         let pressed = CAPTION_PRESS.get();
         if pressed != 0 && matches!(msg.message, WM_MOUSEMOVE | WM_LBUTTONUP) {
             let (x, y) = point(msg.lParam, 1.0);
@@ -624,6 +635,27 @@ pub fn run() -> Result<()> {
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             // GetMessage 同时取出 COM 辅助窗口和线程消息，避免把同号消息当成图库操作。
+            let key = msg.wParam as u16;
+            if msg.message == WM_KEYDOWN
+                && matches!(key, VK_RETURN | VK_ESCAPE)
+                && APP.with(|slot| {
+                    slot.borrow().as_ref().is_some_and(|ui| {
+                        ui.prompt
+                            .as_ref()
+                            .is_some_and(|prompt| prompt.edit == msg.hwnd)
+                    })
+                })
+            {
+                APP.with(|slot| {
+                    let mut app = slot.borrow_mut();
+                    let ui = app.as_mut().unwrap();
+                    if let Err(e) = ui.answer(key == VK_RETURN) {
+                        ui.notify(e.to_string());
+                    }
+                });
+                redraw(hwnd);
+                continue;
+            }
             if msg.hwnd != hwnd {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);

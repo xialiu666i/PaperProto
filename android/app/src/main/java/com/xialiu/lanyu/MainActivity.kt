@@ -51,6 +51,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (intent.action==Intent.ACTION_SEND && intent.type?.startsWith("image/")==true && savedInstanceState==null) {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)?.takeIf { it.scheme=="content" }?.let { model.importImages(listOf(it)) }
+        }
         window.isNavigationBarContrastEnforced = false
         setContent {
             val dark = when (model.settings.appearance) {
@@ -81,6 +85,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        model.refreshLibrary()
+        if(model.cloud.automatic) model.sync(false)
         model.checkUpdate()
         WallpaperManager.getInstance(this).addOnColorsChangedListener(colorListener, Handler(mainLooper))
         lifecycleScope.launch { wallpaperTheme.refresh() }
@@ -143,7 +149,7 @@ private fun Lanyu(model: LanyuModel) {
             when {
                 cached -> PhotoGrid(model, model.cache.photos, library, "已缓存图片", onBack = { cached = false })
                 tab == Tab.Discover -> PhotoGrid(model, model.photos, feed, panoramic = filter.format == Format.UltraWide)
-                tab == Tab.Favorites -> PhotoGrid(model, model.favorites, favorites, "我的收藏")
+                tab == Tab.Favorites -> PhotoGrid(model, remember(model.revision,model.query,model.shelf) { model.shown() }, favorites, "壁纸库")
                 else -> SettingsPage(model, scroll, openCache = { cached = true })
             }
         }

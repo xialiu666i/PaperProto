@@ -311,6 +311,9 @@ pub fn set_photo(photo: &Photo, expected: Option<(&Settings, bool)>) -> Result<(
     }
     apply(&file, s.auto_change.multi_monitor_single)?;
     change(|v| v.record_change(&photo.id))?;
+    if let Err(e) = crate::vault::edit(|v| v.record(photo)) {
+        log(&format!("记录壁纸历史失败：{e}"));
+    }
     if s.sync_system_accent {
         if let Err(e) = pictures::color(&file).and_then(|c| sync(Some(c))) {
             log(&format!("同步配色失败：{e}"));

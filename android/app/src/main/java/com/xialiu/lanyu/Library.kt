@@ -29,6 +29,16 @@ internal fun Photo.json(): JSONObject = JSONObject()
     .put("urls", JSONObject().put("thumb", thumb).put("full", full))
 
 class Library(private val prefs: SharedPreferences) {
+    val vault = Vault(prefs)
+    init {
+        val legacy = try {
+            JSONArray(prefs.getString("favorites", "[]")).objects().mapNotNull { it.photo() }
+        } catch (e: JSONException) {
+            Log.w("Lanyu", "旧版收藏读取失败", e)
+            emptyList()
+        }
+        vault.migrate(legacy)
+    }
     private inline fun <reified T : Enum<T>> option(key: String, fallback: T): T {
         val name = prefs.getString(key, null)
         return enumValues<T>().firstOrNull { it.name == name } ?: fallback
@@ -78,18 +88,12 @@ class Library(private val prefs: SharedPreferences) {
         get() = prefs.getInt("startPage", 1)
         set(value) = prefs.edit { putInt("startPage", value) }
 
-    var favorites: List<Photo>
-        get() = try {
-            JSONArray(prefs.getString("favorites", "[]")).objects().mapNotNull { it.photo() }
-        } catch (e: JSONException) {
-            Log.w("Lanyu", "读取收藏失败", e)
-            emptyList()
-        }
-        set(value) = prefs.edit { putString("favorites", JSONArray(value.map { it.json() }).toString()) }
+    val favorites: List<Photo> get() = vault.photos("f:")
 
     val recent get() = prefs.getString("recent", "").orEmpty().split(',').filter { it.isNotEmpty() }
 
     fun remember(photo: Photo) {
+        vault.remember(photo)
         val history = (listOf(photo.id) + recent).distinct().take(50)
         prefs.edit { putString("recent", history.joinToString(",")) }
     }

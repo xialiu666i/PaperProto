@@ -93,8 +93,11 @@ struct PaperPhoto: Identifiable, Codable, Hashable {
     var fullURL: URL? { makeURL(urls.full ?? urls.wp ?? urls.raw ?? urls.small ?? urls.thumb) }
 
     private func makeURL(_ string: String?) -> URL? {
-        guard let string, !string.isEmpty else { return nil }
-        return URL(string: string)
+        if id.range(of:"^local-[0-9a-f]{64}$", options:.regularExpression) != nil {
+            return URL.applicationSupportDirectory.appending(path:"imports/\(id).jpg")
+        }
+        guard let string, let url = URL(string:string), ["http","https"].contains(url.scheme) else { return nil }
+        return url
     }
 }
 

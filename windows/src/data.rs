@@ -39,6 +39,7 @@ pub const TOPICS: [(&str, &str); 8] = [
 pub struct Filter {
     pub source: String,
     pub topic: String,
+    pub keyword: String,
     pub high_resolution: bool,
     pub latest: bool,
 }
@@ -47,6 +48,7 @@ impl Default for Filter {
         Self {
             source: "all".into(),
             topic: String::new(),
+            keyword: String::new(),
             high_resolution: false,
             latest: false,
         }
@@ -54,7 +56,7 @@ impl Default for Filter {
 }
 impl Filter {
     pub fn sources(&self) -> Vec<&'static str> {
-        if !self.topic.is_empty() {
+        if !self.topic.is_empty() || !self.keyword.is_empty() {
             return vec!["wallhaven"];
         }
         selected(&self.source)
@@ -149,6 +151,7 @@ impl Settings {
         if let Some(source) = &self.auto_sources {
             filter.source = source.clone();
             filter.topic.clear();
+            filter.keyword.clear();
         }
         filter
     }
@@ -358,7 +361,7 @@ pub fn change(f: impl FnOnce(&mut Settings)) -> Result<Settings> {
     Ok(current)
 }
 pub fn favorites() -> Result<Vec<Photo>> {
-    read("favorites.json")
+    Ok(crate::vault::load()?.photos("f:", true))
 }
 pub fn cached() -> Result<Vec<Cached>> {
     read("cached.json")

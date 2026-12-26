@@ -118,7 +118,9 @@ fn wallhaven(filter: &Filter, format: &str, page: u32, random: bool, screen: f64
     if !ratio.is_empty() {
         req = req.query("ratios", ratio);
     }
-    if filter.topic == "anime" {
+    if !filter.keyword.is_empty() {
+        req = req.query("q", &filter.keyword);
+    } else if filter.topic == "anime" {
         req = req.query("categories", "010");
     } else if !filter.topic.is_empty() {
         req = req.query("q", &filter.topic);
@@ -350,6 +352,10 @@ pub fn online(filter: &Filter, format: &str, n: u32, sources: &[&str]) -> Result
             break;
         }
     }
+    let library = crate::vault::load()?;
+    photos.retain(|p| !library.blocked(p));
+    let mut seen = std::collections::HashSet::new();
+    photos.retain(|p| seen.insert(p.url(false).unwrap_or(&p.id).to_owned()));
     Ok(Page { photos, more })
 }
 
@@ -374,6 +380,7 @@ pub fn pick(s: &Settings, rotate: bool, screen: f64) -> Result<Photo> {
     };
     let history = if rotate { s.history.as_slice() } else { &[] };
     let mut ids = filter.sources();
+    let vault = crate::vault::load()?;
     let favorites_only = s.random_source == "favorites";
     if !favorites_only {
         // 后台每次打乱选中的源，找到新候选就停止，避免一次轮换唤醒六个请求和解码器。
@@ -393,6 +400,7 @@ pub fn pick(s: &Settings, rotate: bool, screen: f64) -> Result<Photo> {
                     matches = p.photos;
                 }
             }
+            matches.retain(|p| !vault.blocked(p));
             if let Some(p) = choose(matches, history) {
                 if !history.contains(&p.id) {
                     return Ok(p);
@@ -404,11 +412,15 @@ pub fn pick(s: &Settings, rotate: bool, screen: f64) -> Result<Photo> {
             return Ok(p);
         }
     }
-    let list = favorites()?
+    let list = vault
+        .pool()
         .into_iter()
         .filter(|p| {
             p.matches(&filter, format, screen)
-                && (favorites_only || (filter.topic.is_empty() && ids.contains(&p.source())))
+                && (favorites_only
+                    || (filter.topic.is_empty()
+                        && filter.keyword.is_empty()
+                        && ids.contains(&p.source())))
         })
         .collect();
     choose(list, history).ok_or_else(|| anyhow!("没有符合筛选条件的壁纸"))

@@ -111,6 +111,9 @@ fn download(p: &Photo, root: &Path, thumb: bool) -> Result<PathBuf> {
 
 pub fn thumbnail(p: &Photo, w: i32, h: i32) -> Result<Bitmap> {
     let root = settings()?.root();
+    if let Some(local) = crate::vault::imported(p) {
+        return decode(&local, w, h, true);
+    }
     let dest = p.file(&root, true);
     if dest.is_file() {
         match decode(&dest, w, h, true) {
@@ -130,6 +133,10 @@ pub fn thumbnail(p: &Photo, w: i32, h: i32) -> Result<Bitmap> {
 
 pub fn original(p: &Photo) -> Result<PathBuf> {
     let root = settings()?.root();
+    if let Some(local) = crate::vault::imported(p) {
+        ensure!(local.is_file(), "本地原图不可用");
+        return Ok(local);
+    }
     let path = p.file(&root, false);
     if path.is_file() && image::image_dimensions(&path).is_err() {
         log("原图缓存损坏，重新获取");

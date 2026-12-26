@@ -1,0 +1,143 @@
+package com.xialiu.lanyu
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun ShelfTools(model:LanyuModel, photos:List<Photo>) {
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        if(it.isNotEmpty()) model.importImages(it)
+    }
+    var group by remember { mutableStateOf(false) }
+    val groups=remember(model.revision) { model.vault.groups }
+    Column {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            OutlinedTextField(model.query,{model.query=it},Modifier.weight(1f),singleLine=true,
+                placeholder={Text("标题、作者、分辨率")},leadingIcon={Icon(Icons.Rounded.Search,null)})
+            IconButton({picker.launch(arrayOf("image/*"))}) { Icon(Icons.Rounded.AddPhotoAlternate,"导入图片") }
+            IconButton({group=true}) { Icon(Icons.Rounded.CreateNewFolder,"新建收藏夹") }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            val titles=listOf("全部","历史","本地","屏蔽","最近删除")+groups.map {"夹 · $it"}
+            for (title in titles) {
+                FilterChip(model.shelf==title,{model.shelf=title},{Text(title)})
+            }
+        }
+        if(model.shelf=="历史") TextButton(model::previous) { Text("恢复上一张") }
+        if(model.shelf.startsWith("夹 · ")) {
+            val name=model.shelf.removePrefix("夹 · ")
+            val picked=model.vault.active("r:$name")
+            Row {
+                TextButton({
+                    model.vault.mark("r:$name",!picked)
+                    if(!picked) model.change(model.settings.copy(useFavorites=true))
+                    model.editsDone()
+                }) { Text(if(picked) "移出轮换" else "加入轮换") }
+                TextButton({
+                    model.vault.mark("g:$name",false)
+                    model.vault.mark("r:$name",false)
+                    model.shelf="全部"
+                    model.editsDone()
+                }) { Text("删除分组") }
+            }
+        }
+        if(photos.isEmpty()) Text("当前分组暂无匹配结果",Modifier.padding(10.dp))
+    }
+    if(group) GroupDialog(model,emptyList()) {group=false}
+}
+
+@Composable
+private fun GroupDialog(model:LanyuModel, items:List<Photo>, dismiss:()->Unit) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest=dismiss,title={Text("新建收藏夹")},
+        text={OutlinedTextField(name,{name=it},label={Text("名称")},singleLine=true)},
+        confirmButton={TextButton({
+            model.addTo(name.trim(),items)
+            model.shelf="夹 · "+name.trim()
+            dismiss()
+        },enabled=name.trim().length in 1..40 && ':' !in name) {Text("保存")}},
+        dismissButton={TextButton(dismiss){Text("取消")}})
+}
+
+@Composable
+fun PhotoOptions(model:LanyuModel,photo:Photo) {
+    var opened by remember {mutableStateOf(false)}
+    var newGroup by remember {mutableStateOf(false)}
+    val vault=model.vault
+    Box {
+        GlassButton(Icons.Rounded.MoreHoriz,"壁纸操作") {opened=true}
+        DropdownMenu(opened,{opened=false}) {
+            DropdownMenuItem({Text(if(vault.active("b:"+photo.id)) "取消屏蔽" else "不感兴趣")},{
+                model.hide(photo);opened=false
+            })
+            DropdownMenuItem({Text("新建收藏夹并加入")},{newGroup=true;opened=false})
+            for(name in vault.groups) {
+                val key="m:$name:"+photo.id
+                val selected=vault.active(key) && vault.active("f:"+photo.id)
+                DropdownMenuItem({Text((if(selected)"移出 " else "加入 ")+name)},{
+                    if(selected) { vault.mark(key,false,photo);model.editsDone() }
+                    else model.addTo(name,listOf(photo))
+                    opened=false
+                })
+            }
+        }
+    }
+    if(newGroup) GroupDialog(model,listOf(photo)) {newGroup=false}
+}
+
+@Composable
+fun CloudSettings(model:LanyuModel) {
+    val cloud=model.cloud
+    var edit by remember { mutableStateOf(false) }
+    var configured by remember { mutableStateOf(cloud.address.isNotEmpty()) }
+    Option("云端同步",Icons.Rounded.Cloud, if(configured) cloud.name else "连接服务",{edit=true})
+    if(configured) {
+        val last=if(cloud.last==0L) "尚未同步" else DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(cloud.last))
+        Option(if(model.syncing)"同步中…" else "立即同步",Icons.Rounded.Sync,model.status.ifEmpty {last},{model.sync()})
+    }
+    if(edit) {
+        var url by remember {mutableStateOf(cloud.address)}
+        var account by remember {mutableStateOf(cloud.user)}
+        var name by remember {mutableStateOf(cloud.name)}
+        var password by remember {mutableStateOf("")}
+        var auto by remember {mutableStateOf(cloud.automatic)}
+        var error by remember {mutableStateOf("")}
+        AlertDialog({edit=false},title={Text("WebDAV / 岚屿服务")},text={
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                Text("同步收藏、分组、屏蔽与历史。初次连接会合并现有记录。")
+                OutlinedTextField(url,{url=it},singleLine=true,label={Text("HTTPS 目录地址")})
+                OutlinedTextField(account,{account=it},singleLine=true,label={Text("用户名")})
+                OutlinedTextField(password,{password=it},singleLine=true,visualTransformation=PasswordVisualTransformation(),
+                    label={Text(if(configured)"留空沿用应用密码" else "应用密码")})
+                OutlinedTextField(name,{name=it},singleLine=true,label={Text("本机名称")})
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("自动同步",Modifier.weight(1f))
+                    Switch(auto,{auto=it})
+                }
+                if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)
+                if(configured) TextButton({cloud.disconnect();configured=false;edit=false},enabled=!model.syncing) {Text("断开连接")}
+            }
+        },confirmButton={TextButton({
+            try {
+                cloud.configure(url,account,password,name,auto)
+                configured=true
+                edit=false
+                model.sync()
+            } catch(e:Exception) {error=e.message?:"保存失败"}
+        }, enabled=!model.syncing){Text("保存并同步")}},dismissButton={TextButton({edit=false}) {Text("取消")}})
+    }
+}

@@ -20,6 +20,83 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
     private val library = app.library
     val images = app.images
     val gallery = app.gallery
+    val cloud = app.cloud
+    val vault = library.vault
+    var shelf by mutableStateOf("全部")
+    var query by mutableStateOf("")
+    var revision by mutableStateOf(0)
+    var syncing by mutableStateOf(false)
+    var status by mutableStateOf("")
+    private var syncJob: Job? = null
+
+    fun refreshLibrary() {
+        favorites=library.favorites
+        revision++
+    }
+
+    fun editsDone() {
+        refreshLibrary()
+        if (cloud.automatic) sync(false)
+    }
+
+    fun sync(manual:Boolean=true) {
+        if (manual && syncing) return
+        syncJob?.cancel()
+        syncJob=viewModelScope.launch {
+            if(!manual) kotlinx.coroutines.delay(1200)
+            syncing=true
+            try {
+                cloud.sync()
+                status="同步完成"
+                refreshLibrary()
+                if(manual) message(status)
+            } catch(e:Exception) {
+                currentCoroutineContext().ensureActive()
+                status="同步失败 · "+(e.message ?: "检查连接")
+                Log.w("Lanyu","同步失败 ${e.javaClass.simpleName}")
+                if(manual) message(status)
+            } finally { syncing=false }
+        }
+    }
+    fun importImages(uris: List<android.net.Uri>) = perform("导入图片") {
+        var count=0
+        for (uri in uris) {
+            try {images.importPhoto(uri); count++}
+            catch(e:Exception){currentCoroutineContext().ensureActive();Log.w("Lanyu","导入失败 ${e.javaClass.simpleName}")}
+        }
+        editsDone()
+        "已导入 $count / ${uris.size} 张"
+    }
+    fun hide(photo: Photo) {
+        val key="b:"+photo.id
+        vault.mark(key,!vault.active(key),photo)
+        if(vault.active(key)) photos=photos.filterNot {it.id==photo.id}
+        editsDone()
+    }
+    fun addTo(group:String, selection:List<Photo>) {
+        vault.mark("g:$group",true)
+        for(photo in selection) {
+            if(!vault.active("f:"+photo.id)) vault.favorite(photo,true)
+            vault.mark("m:$group:"+photo.id,true,photo)
+        }
+        editsDone()
+    }
+    fun previous() {
+        val list=vault.photos("h:"+vault.device+":")
+        val photo=list.getOrNull(1)
+        if(photo==null) message("还没有上一张壁纸") else apply(photo,settings.screen)
+    }
+    fun shown():List<Photo> {
+        val list=when(shelf){
+            "全部"-> favorites
+            "历史"-> vault.photos("h:")
+            "屏蔽"-> vault.photos("b:")
+            "最近删除"-> vault.photos("f:",false)
+            "本地"-> favorites.filter {it.id.startsWith("local-")}
+            else -> vault.members(shelf.removePrefix("夹 · "))
+        }
+        return list.filter { query.isBlank() || listOf(it.title,it.author,it.source.label,it.resolution,it.id).any { value-> value.contains(query,true) } }
+    }
 
     var settings by mutableStateOf(library.settings())
         private set
@@ -75,17 +152,13 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggle(photo: Photo) {
-        favorites = if (favorites.any { it.id == photo.id }) {
-            favorites.filterNot { it.id == photo.id }
-        } else {
-            listOf(photo) + favorites
-        }
-        library.favorites = favorites
+        vault.favorite(photo,!vault.active("f:"+photo.id))
+        editsDone()
     }
 
     fun clearFavorites() {
-        favorites = emptyList()
-        library.favorites = favorites
+        favorites.forEach { vault.favorite(it,false) }
+        editsDone()
         Log.i("Lanyu", "已清空收藏")
     }
 
@@ -115,11 +188,11 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
                 do {
                     result = if (photos.isEmpty()) {
                         gallery.page(filter, page) { ready ->
-                            preview = ready.take(8)
+                            preview = ready.filterNot {vault.active("b:"+it.id)}.take(8)
                             photos = preview
                         }
                     } else gallery.page(filter, page)
-                    fresh = result.photos.filter { it.id !in seen }
+                    fresh = result.photos.filter { it.id !in seen && !vault.active("b:"+it.id) }
                     if (fresh.isNotEmpty()) break
                     if (!append && first > 1) {
                         first = 1
@@ -191,12 +264,13 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
 
     fun apply(photo: Photo, target: Screen) = perform("设置壁纸") {
         images.apply(photo, target)
+        editsDone()
         "已设为${target.label}壁纸"
     }
 
     fun rotate() = perform("随机换图") {
         val snapshot = settings
-        if (app.rotate(snapshot)) "已更换${snapshot.screen.label}壁纸" else emptyMessage()
+        if (app.rotate(snapshot)) { editsDone(); "已更换${snapshot.screen.label}壁纸" } else emptyMessage()
     }
 
     private fun perform(action: String, block: suspend () -> String) {

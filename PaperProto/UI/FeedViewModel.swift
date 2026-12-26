@@ -73,7 +73,7 @@ final class FeedViewModel: ObservableObject {
 
     private func append(_ page: PhotoPage) {
         var seen = Set(photos.map(\.id))
-        let fresh = page.entries.filter { seen.insert($0.id).inserted }
+        let fresh = page.entries.filter { !LibraryStore.shared.blocked($0) && seen.insert($0.id).inserted }
         photos.append(contentsOf: fresh)
         columns = Masonry.split(photos)
         nextPage = fresh.isEmpty ? nil : page.after.flatMap(Int.init)

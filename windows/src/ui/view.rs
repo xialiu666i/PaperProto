@@ -65,6 +65,9 @@ impl Ui {
             self.source_page(c);
         }
         // 系统切换显示模式时可能短暂报告很小的客户区，等尺寸恢复再绘制换图提示。
+        if self.prompt.is_some() {
+            self.draw_prompt(c);
+        }
         if !self.toast.is_empty() && c.w >= 250 {
             let width = (self.toast.chars().count() as i32 * 15 + 44).clamp(180, c.w - 70);
             let r = Rect((c.w - width) / 2, c.h - 70, width, 42);
@@ -83,7 +86,7 @@ impl Ui {
         c.boxed(Rect(side - 1, 0, 1, c.h), p.line, 0);
         c.logo(Rect(24, 34, 40, 40));
         c.text(Rect(76, 32, side - 80, 44), "岚屿", 23, true, p.fg, false);
-        let names = ["发现", "我的收藏", "已缓存", "设置"];
+        let names = ["发现", "壁纸库", "已缓存", "设置"];
         for (index, title) in names.iter().enumerate() {
             let y = if index == 3 {
                 c.h - 68
@@ -130,6 +133,16 @@ impl Ui {
             });
             c.segments(Rect(left + 85, 40, 270, 38), &formats);
             let right = left + width;
+            c.button(
+                Rect(right - 318, 42, 92, 36),
+                if self.settings.gallery.keyword.is_empty() {
+                    "搜索"
+                } else {
+                    "搜索中"
+                },
+                false,
+                Keyword,
+            );
             c.button(Rect(right - 216, 42, 94, 36), "换一批", false, Refresh);
             c.button(
                 Rect(right - 112, 42, 112, 36),
@@ -179,6 +192,32 @@ impl Ui {
                 Hd,
             );
             c.button(Rect(right - 55, 96, 55, 33), "最新", filter.latest, Latest);
+        } else if self.tab == 1 {
+            let right = left + width;
+            c.button(Rect(left + 104, 42, 138, 36), &self.shelf, false, ShelfMenu);
+            c.button(
+                Rect(right - 364, 42, 78, 36),
+                "上一张",
+                false,
+                PreviousWallpaper,
+            );
+            c.button(Rect(right - 278, 42, 78, 36), "导入", false, Import);
+            c.button(
+                Rect(right - 192, 42, 80, 36),
+                "筛选",
+                !self.search.is_empty(),
+                ShelfSearch,
+            );
+            c.button(
+                Rect(right - 104, 42, 104, 36),
+                if self.syncing {
+                    "同步中…"
+                } else {
+                    "云端同步"
+                },
+                false,
+                Cloud,
+            );
         } else if self.tab != 3 {
             let start = if self.tab == 1 { 126 } else { 100 };
             c.text(
@@ -333,7 +372,7 @@ impl Ui {
         self.thumbs.retain(|id, _| keep.contains(id));
         if self.photos().is_empty() {
             let label = match self.tab {
-                1 => "还没有收藏的壁纸",
+                1 => "这里还没有匹配的壁纸",
                 2 => "还没有缓存的壁纸",
                 _ if self.loading => "正在加载壁纸…",
                 _ => &self.error,
@@ -388,6 +427,7 @@ impl Ui {
                 true,
             );
         }
+        c.button(Rect(124, 13, 116, 36), "分组和屏蔽", false, Organize);
         let back = Rect(24, 13, 88, 36);
         if back.has(c.mouse) {
             c.boxed(back, c.p.hover, 8);

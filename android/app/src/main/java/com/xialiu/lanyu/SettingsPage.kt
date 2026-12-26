@@ -58,6 +58,10 @@ fun SettingsPage(model: LanyuModel, scroll: ScrollState, openCache: () -> Unit) 
                 model.change(settings.copy(followWallpaper = it))
             }
         }
+        Section("壁纸库") {
+            CloudSettings(model)
+            Option("恢复上一张", Icons.Rounded.History, "", model::previous)
+        }
         Section("随机与自动换壁纸") {
             Choice("随机来源", Icons.Rounded.Shuffle, settings.useFavorites, listOf(false, true),
                 { if (it) "我的收藏" else "在线随机" }) { model.change(settings.copy(useFavorites = it)) }
@@ -136,7 +140,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun Option(title: String, icon: ImageVector, value: String, onClick: () -> Unit,
+internal fun Option(title: String, icon: ImageVector, value: String, onClick: () -> Unit,
                    end: @Composable () -> Unit = { Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp)) }) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 55.dp).padding(horizontal = 17.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {

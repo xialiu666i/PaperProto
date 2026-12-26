@@ -27,6 +27,7 @@ import org.json.JSONObject
 
 class LanyuApp : Application(), ImageLoaderFactory {
     val library by lazy { Library(getSharedPreferences("lanyu", MODE_PRIVATE)) }
+    val cloud by lazy { Cloud(this) }
     val gallery by lazy { Gallery(this) }
     val images by lazy { Images(this) }
     val wallpaperTheme by lazy { WallpaperTheme(this) }
@@ -46,7 +47,40 @@ class Images(private val app: LanyuApp) {
     private val lock = Mutex()
 
     // 用 URL 生成文件名，图库 ID 只用于去重，避免把远端文件名直接作为路径。
-    fun file(photo: Photo) = File(directory, UUID.nameUUIDFromBytes(photo.full.toByteArray()).toString())
+    fun file(photo: Photo):File {
+        val id=photo.id
+        if (id.matches(Regex("local-[0-9a-f]{64}"))) return File(app.filesDir,"imports/$id.jpg")
+        return File(directory, UUID.nameUUIDFromBytes(photo.full.toByteArray()).toString())
+    }
+
+    suspend fun importPhoto(uri: android.net.Uri): Photo = withContext(Dispatchers.IO) {
+        val dir=File(app.filesDir,"imports").apply { mkdirs() }
+        val temp=File.createTempFile("import-", ".part",dir)
+        try {
+            val digest=java.security.MessageDigest.getInstance("SHA-256")
+            val source=app.contentResolver.openInputStream(uri) ?: throw IOException("无法打开图片")
+            java.security.DigestInputStream(source,digest).use { input ->
+                temp.outputStream().use { output ->
+                    val buffer=ByteArray(65536)
+                    var size=0
+                    while(true) {
+                        val n=input.read(buffer)
+                        if(n<0)break
+                        size+=n
+                        require(size<=64*1024*1024) { "图片超过 64 MiB" }
+                        output.write(buffer,0,n)
+                    }
+                }
+            }
+            val info=bounds(temp)
+            val id="local-"+digest.digest().joinToString("") { "%02x".format(it) }
+            val url="https://local.lanyu.invalid/$id"
+            val photo=Photo(id,info.outWidth,info.outHeight,url,url,"","本地图片","")
+            if(!file(photo).exists() && !temp.renameTo(file(photo))) throw IOException("导入失败")
+            app.library.vault.favorite(photo,true)
+            photo
+        } finally {temp.delete()}
+    }
 
     private fun metadata(file: File) = File(directory, file.name + ".json")
 
@@ -88,6 +122,10 @@ class Images(private val app: LanyuApp) {
         // 详情、保存和轮换共享原图。串行提交文件和索引，取消时只删除临时文件。
         lock.withLock {
             val dest = file(photo)
+            if(photo.id.startsWith("local-")) {
+                if(!dest.isFile) throw IOException("本地原图不可用")
+                return@withLock dest
+            }
             if (dest.isFile && metadata(dest).isFile) {
                 dest.setLastModified(System.currentTimeMillis())
                 return@withLock dest

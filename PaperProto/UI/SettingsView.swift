@@ -44,6 +44,10 @@ struct SettingsView: View {
                             .font(.footnote)
                             .foregroundStyle(Lanyu.muted)
                     }
+                    NavigationLink { CloudSettings() } label: {
+                        Label("云端同步",systemImage:"icloud").frame(maxWidth:.infinity,alignment:.leading)
+                            .padding().background(Lanyu.surface,in:RoundedRectangle(cornerRadius:18))
+                    }
                     randomCard
                     autoCard
                     libraryCard

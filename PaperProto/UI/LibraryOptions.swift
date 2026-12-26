@@ -1,0 +1,153 @@
+import SwiftUI
+import PhotosUI
+
+struct CloudSettings: View {
+    @ObservedObject private var cloud = CloudLibrary.shared
+    @State private var address = ""
+    @State private var user = ""
+    @State private var name = ""
+    @State private var password = ""
+    @State private var auto = false
+    @State private var error = ""
+
+    var body: some View {
+        Form {
+            Section("WebDAV / 岚屿服务") {
+                TextField("HTTPS 目录地址", text:$address).keyboardType(.URL)
+                TextField("账号",text:$user)
+                SecureField(cloud.server.isEmpty ? "应用密码" : "留空沿用已保存的密码",text:$password)
+                TextField("本机名称",text:$name)
+                Toggle("自动同步",isOn:$auto)
+            }.textInputAutocapitalization(.never).autocorrectionDisabled()
+            Section {
+                Button("保存并同步") {
+                    do {
+                        try cloud.configure(address:address,user:user,password:password,label:name,auto:auto)
+                        error = ""
+                        password = ""
+                        Task { await cloud.sync() }
+                    } catch { self.error = "请检查 HTTPS 地址、账号及应用密码" }
+                }
+                if cloud.busy { ProgressView() }
+                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                if !cloud.status.isEmpty { Text(cloud.status) }
+                if let last = cloud.last { Text("上次同步 \(last.formatted())").foregroundStyle(.secondary) }
+                if !cloud.server.isEmpty {
+                    Button("断开连接",role:.destructive) {
+                        cloud.disconnect()
+                        address = ""
+                        user = ""
+                        password = ""
+                        auto = false
+                    }
+                }
+            } footer: {
+                Text("首次连接会合并收藏、分组、屏蔽与历史。屏幕比例和自动化由本机管理。")
+            }.disabled(cloud.busy)
+        }
+        .navigationTitle("云端同步")
+        .onAppear {
+            address = cloud.server
+            user = cloud.account
+            name = cloud.name
+            auto = cloud.automatic
+        }
+    }
+}
+
+struct LibraryOptions: View {
+    @EnvironmentObject private var library: LibraryStore
+    let photo: PaperPhoto
+    var body: some View {
+        Button(library.blocked(photo) ? "取消屏蔽" : "不感兴趣",systemImage:"eye.slash") {
+            library.mark("b:"+photo.id,!library.blocked(photo),photo)
+        }
+        ForEach(library.groups,id:\.self) { group in
+            let selected = library.isFavorite(photo) && library.active("m:\(group):"+photo.id)
+            Button((selected ? "移出 " : "加入 ")+group,systemImage:selected ? "checkmark.circle":"folder.badge.plus") {
+                library.assign(photo,group:group)
+            }
+        }
+    }
+}
+
+struct ShelfHeader: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var settings: SettingsStore
+    @Binding var shelf: String
+    @State private var newGroup = false
+    @State private var name = ""
+    @State private var picks: [PhotosPickerItem] = []
+    @State private var importing = false
+    @State private var failed = 0
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:12) {
+            ScrollView(.horizontal,showsIndicators:false) {
+                HStack {
+                    ForEach(["全部","历史","本地","屏蔽","最近删除"] + library.groups.map { "夹 · "+$0 },id:\.self) { item in
+                        Button(item) { shelf = item }
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(shelf == item ? Color.primary : Color.secondary)
+                            .padding(.horizontal,14).padding(.vertical,9)
+                            .background(shelf == item ? Color.accentColor.opacity(0.23) : Lanyu.surface,in:Capsule())
+                    }
+                }
+            }
+            HStack {
+                PhotosPicker(selection:$picks,maxSelectionCount:40,matching:.images) {
+                    Label("导入",systemImage:"photo.badge.plus")
+                }
+                Button("新建",systemImage:"folder.badge.plus") { newGroup = true }
+                if importing { ProgressView() }
+                Spacer()
+                if shelf.hasPrefix("夹 · ") {
+                    let group = String(shelf.dropFirst(4))
+                    Menu("管理") {
+                        Button(library.active("r:"+group) ? "移出轮换" : "加入轮换") {
+                            if !library.active("r:"+group) { settings.randomSource = .favorites }
+                            library.mark("r:"+group,!library.active("r:"+group))
+                        }
+                        Button("删除分组",role:.destructive) {
+                            library.mark("g:"+group,false)
+                            library.mark("r:"+group,false)
+                            shelf = "全部"
+                        }
+                    }
+                }
+                if shelf=="历史", let last=library.photos("h:\(library.device):").dropFirst().first {
+                    NavigationLink("上一张",value:last)
+                }
+            }.font(.subheadline.weight(.medium))
+            if failed>0 { Text("\(failed) 张导入失败，请检查格式和大小").foregroundStyle(.red) }
+            if let failure=library.failure { Text(failure).foregroundStyle(.red) }
+        }
+        .padding(.horizontal,16).padding(.vertical,10)
+        .alert("新建收藏夹",isPresented:$newGroup) {
+            TextField("名称",text:$name)
+            Button("取消",role:.cancel) { name="" }
+            Button("新建") {
+                let group=name.trimmingCharacters(in:.whitespacesAndNewlines)
+                library.mark("g:"+group,true)
+                shelf="夹 · "+group
+                name=""
+            }.disabled(name.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || name.contains(":") || name.count>40)
+        }
+        .onChange(of:picks) { _,items in
+            guard !items.isEmpty else {return}
+            Task {
+                importing=true
+                failed=0
+                for item in items {
+                    do {
+                        guard let data=try await item.loadTransferable(type:Data.self) else { failed+=1; continue }
+                        try library.importPhoto(data)
+                    } catch { failed+=1 }
+                }
+                shelf="本地"
+                importing=false
+                picks=[]
+            }
+        }
+    }
+}

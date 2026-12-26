@@ -69,7 +69,8 @@ final class SettingsStore: ObservableObject {
     }
 
     // 打开快捷指令只表示成功跳转。把取色请求与本次操作绑定，冷启动也能校验返回值。
-    func rememberWallpaper(_ url: URL, request: String) {
+    func rememberWallpaper(_ url: URL, request: String, photo: PaperPhoto) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(photo),forKey:"lanyu.pendingPhoto")
         UserDefaults.standard.set(["id": request, "url": url.absoluteString], forKey: Keys.pendingWallpaper)
     }
 
@@ -83,6 +84,10 @@ final class SettingsStore: ObservableObject {
             defaults.removeObject(forKey: Keys.pendingWallpaper)
             print("[岚屿] 一键换图未完成，保留原主题色")
             return
+        }
+        if let bytes = defaults.data(forKey:"lanyu.pendingPhoto"), let photo = try? JSONDecoder().decode(PaperPhoto.self,from:bytes) {
+            LibraryStore.shared.remember(photo)
+            defaults.removeObject(forKey:"lanyu.pendingPhoto")
         }
         let color = await ImageLoader.shared.wallpaperAccent(for: url)
         // 提取期间可能又设置了其他壁纸，旧回调不能覆盖新颜色。
