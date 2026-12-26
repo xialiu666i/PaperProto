@@ -448,6 +448,7 @@ impl Ui {
             option(cfg.images, "同步本地原图"),
             option(cfg.receive, "接收遥控指令 · 每 30 秒检查"),
             "我的设备…".into(),
+            "手机扫码连接…".into(),
         ];
         match menu(self.hwnd, &labels, None) {
             Some(0) => self.start_sync(true),
@@ -472,6 +473,16 @@ impl Ui {
                 tray_command(RELOAD);
             }
             Some(6) => self.send_device(None)?,
+            Some(7) => {
+                let mut url = url::Url::parse("lanyu-wallpaper://pair")?;
+                url.query_pairs_mut()
+                    .append_pair("server", &cfg.address)
+                    .append_pair("user", &cfg.account);
+                self.code = Some(
+                    qrcode::QrCode::new(url.as_str().replace('+', "%20"))
+                        .map_err(|_| anyhow::anyhow!("目录地址过长"))?,
+                );
+            }
             _ => {}
         }
         Ok(())

@@ -90,6 +90,7 @@ pub enum Action {
     Organize,
     ShelfSearch,
     Cloud,
+    CloseCode,
     Import,
     PreviousWallpaper,
     Keyword,
@@ -160,6 +161,7 @@ struct Ui {
     sync_pending: bool,
     prompt: Option<library::Prompt>,
     connection: Option<crate::cloud::Config>,
+    code: Option<qrcode::QrCode>,
     cache: Vec<Photo>,
     cells: Vec<Cell>,
     layout_width: i32,
@@ -218,6 +220,7 @@ impl Ui {
             sync_pending: false,
             prompt: None,
             connection: None,
+            code: None,
             cache: vec![],
             cells: vec![],
             layout_width: 0,
@@ -635,6 +638,7 @@ impl Ui {
             Answer(accept) => self.answer(accept)?,
             Import => self.import_folder(),
             Cloud => self.cloud_menu()?,
+            CloseCode => self.code = None,
             PreviousWallpaper => {
                 let state = vault::load()?;
                 let items = state.photos(&format!("h:{}:", state.device), true);

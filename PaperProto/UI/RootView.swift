@@ -4,6 +4,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var settings: SettingsStore
     @StateObject private var updates = AppUpdates()
+    @State private var pairing:URL?
     @State private var selectedTab = 0
     @State private var demoPresentation: DemoPresentation?
     @State private var didHandleDemo = false
@@ -35,8 +36,16 @@ struct RootView: View {
             selectedTab=1
             UserDefaults.standard.removeObject(forKey:"lanyu.openLibrary")
         }
+        .sheet(isPresented: Binding(get:{pairing != nil},set:{if !$0{pairing=nil}})){
+            NavigationStack {
+                CloudSettings(pairing:pairing)
+                    .toolbar{ Button("完成"){pairing=nil} }
+            }
+        }
         .onOpenURL { url in
-            if url.isFileURL {
+            if url.scheme=="lanyu-wallpaper" && url.host=="pair" {
+                pairing=url
+            }else if url.isFileURL {
                 let access=url.startAccessingSecurityScopedResource()
                 defer {if access {url.stopAccessingSecurityScopedResource()}}
                 do {

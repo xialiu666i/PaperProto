@@ -1,7 +1,9 @@
 import SwiftUI
 import PhotosUI
+import CoreImage.CIFilterBuiltins
 
 struct CloudSettings: View {
+    var pairing:URL? = nil
     @ObservedObject private var cloud = CloudLibrary.shared
     @State private var address = ""
     @State private var user = ""
@@ -48,6 +50,15 @@ struct CloudSettings: View {
                 Text("首次连接会合并收藏、分组、屏蔽与历史。屏幕比例和自动化由本机管理。")
             }.disabled(cloud.busy)
             if !cloud.server.isEmpty {
+                Section("扫码配对"){
+                    DisclosureGroup("显示配置二维码"){
+                        if let image=code {
+                            Image(uiImage:image).interpolation(.none).resizable().scaledToFit()
+                                .padding(18).background(.white,in:RoundedRectangle(cornerRadius:14))
+                        }
+                        Text("另一台设备扫码后确认地址并填写密码。").font(.caption)
+                    }
+                }
                 Section("其他设备") {
                     ForEach(library.rows("d:").filter { $0.key != "d:"+library.device },id:\.key) { key,row in
                         VStack(alignment:.leading) {
@@ -70,7 +81,25 @@ struct CloudSettings: View {
             name = cloud.name
             auto = cloud.automatic
             backup = cloud.images
+            if let pairing, let values=URLComponents(url:pairing,resolvingAgainstBaseURL:false)?.queryItems {
+                address=values.first{$0.name=="server"}?.value ?? ""
+                user=values.first{$0.name=="user"}?.value ?? ""
+                auto=false
+                backup=false
+                error="请核对扫码获取的服务器和账号，确认后输入应用密码。"
+            }
         }
+    }
+    private var code:UIImage? {
+        var link=URLComponents()
+        link.scheme="lanyu-wallpaper"
+        link.host="pair"
+        link.queryItems=[URLQueryItem(name:"server",value:cloud.server), URLQueryItem(name:"user",value:cloud.account)]
+        guard let text=link.string?.replacingOccurrences(of:"+",with:"%2B") else{return nil}
+        let filter=CIFilter.qrCodeGenerator()
+        filter.message=Data(text.utf8)
+        guard let image=filter.outputImage,let cg=CIContext().createCGImage(image,from:image.extent) else {return nil}
+        return UIImage(cgImage:cg)
     }
 }
 

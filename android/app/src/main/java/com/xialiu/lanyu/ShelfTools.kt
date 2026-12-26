@@ -124,7 +124,7 @@ fun PhotoOptions(model:LanyuModel,photo:Photo) {
 @Composable
 fun CloudSettings(model:LanyuModel) {
     val cloud=model.cloud
-    var edit by remember { mutableStateOf(false) }
+    var edit by remember { mutableStateOf(model.pairLink!=null) }
     var configured by remember { mutableStateOf(cloud.address.isNotEmpty()) }
     Option("云端同步",Icons.Rounded.Cloud, if(configured) cloud.name else "连接服务",{edit=true})
     if(configured) {
@@ -140,6 +140,14 @@ fun CloudSettings(model:LanyuModel) {
         var backup by remember {mutableStateOf(cloud.backup)}
         var receive by remember {mutableStateOf(cloud.receive)}
         var error by remember {mutableStateOf("")}
+        LaunchedEffect(model.pairLink) {
+            val link=model.pairLink ?: return@LaunchedEffect
+            url=link.getQueryParameter("server").orEmpty()
+            account=link.getQueryParameter("user").orEmpty()
+            auto=false; backup=false;receive=false
+            error="请核对扫码获取的服务器和账号，确认后填写密码。"
+            model.pairLink=null
+        }
         AlertDialog({edit=false},title={Text("WebDAV / 岚屿服务")},text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                 Text("同步收藏、分组、屏蔽与历史。初次连接会合并现有记录。")

@@ -434,6 +434,15 @@ impl Ui {
     }
     fn input(&mut self, msg: &MSG) -> Option<Action> {
         // 非客户区按下后已捕获鼠标，释放时收到的是客户区消息。拖出按钮再松开应取消点击。
+        if self.code.is_some() {
+            return match msg.message {
+                WM_KEYDOWN if msg.wParam as u16 == VK_ESCAPE => Some(CloseCode),
+                WM_LBUTTONUP => self
+                    .hit(point(msg.lParam, crate::draw::scale(self.hwnd)))
+                    .filter(|a| matches!(a, CloseCode)),
+                _ => None,
+            };
+        }
         if self.prompt.is_some() {
             if msg.message == WM_LBUTTONUP {
                 return self
@@ -596,7 +605,7 @@ pub fn run() -> Result<()> {
         let hwnd = create(
             WINDOW,
             Some(window_proc),
-            WS_OVERLAPPEDWINDOW,
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             WS_EX_APPWINDOW,
             bounds,
         )?;

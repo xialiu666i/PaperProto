@@ -68,6 +68,49 @@ impl Ui {
         if self.prompt.is_some() {
             self.draw_prompt(c);
         }
+        if let Some(code) = &self.code {
+            c.hits.clear();
+            c.overlay(Rect(0, 0, c.w, c.h), 0x08090d, 0, 160);
+            let (x, y) = (c.w / 2 - 191, c.h / 2 - 222);
+            c.boxed(Rect(x, y, 382, 444), c.p.panel, 18);
+            c.text(
+                Rect(x, y + 14, 382, 32),
+                "用手机相机扫码连接",
+                19,
+                true,
+                c.p.fg,
+                true,
+            );
+            c.text(
+                Rect(x, y + 49, 382, 22),
+                "确认服务地址后，在手机上填写应用密码",
+                13,
+                false,
+                c.p.muted,
+                true,
+            );
+            c.boxed(Rect(x + 42, y + 81, 298, 298), 0xffffff, 12);
+            let n = code.width() as i32;
+            let cell = 298 / (n + 8);
+            let offset = 149 - cell * n / 2;
+            for row in 0..n {
+                for col in 0..n {
+                    if code[(col as usize, row as usize)] == qrcode::Color::Dark {
+                        c.boxed(
+                            Rect(
+                                x + 42 + offset + col * cell,
+                                y + 81 + offset + row * cell,
+                                cell,
+                                cell,
+                            ),
+                            0x000000,
+                            0,
+                        );
+                    }
+                }
+            }
+            c.button(Rect(x + 131, y + 392, 120, 36), "完成", true, CloseCode);
+        }
         if !self.toast.is_empty() && c.w >= 250 {
             let width = (self.toast.chars().count() as i32 * 15 + 44).clamp(180, c.w - 70);
             let r = Rect((c.w - width) / 2, c.h - 70, width, 42);

@@ -19,6 +19,7 @@ jpeg-decoder = {version="0.3", default-features=false}
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+qrcode = {version="0.14",default-features=false}
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm",

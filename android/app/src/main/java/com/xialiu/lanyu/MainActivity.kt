@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        model.pairLink=intent.data?.takeIf {it.scheme=="lanyu-wallpaper" && it.host=="pair" && it.isHierarchical}
         if (intent.action==Intent.ACTION_SEND && intent.type?.startsWith("image/")==true && savedInstanceState==null) {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)?.takeIf { it.scheme=="content" }?.let { model.importImages(listOf(it)) }
@@ -129,6 +130,9 @@ private fun Lanyu(model: LanyuModel) {
     val filter = model.settings.filter
     val detail = model.detail
 
+    LaunchedEffect(model.pairLink){
+        if(model.pairLink!=null){cached=false;tab=Tab.Settings}
+    }
     LaunchedEffect(model.goLibrary){
         if(model.goLibrary){cached=false;tab=Tab.Favorites;model.goLibrary=false}
     }

@@ -26,6 +26,7 @@ class LanyuModel(application: Application) : AndroidViewModel(application) {
     fun setFocus(photo:Photo,value:Float)=library.saveFocus(photo.id,value)
     var shelf by mutableStateOf("全部")
     var query by mutableStateOf("")
+    var pairLink by mutableStateOf<android.net.Uri?>(null)
     var goLibrary by mutableStateOf(false)
     var selecting by mutableStateOf(false)
     var selected by mutableStateOf(setOf<String>())
