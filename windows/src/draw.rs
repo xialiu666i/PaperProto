@@ -91,6 +91,14 @@ pub fn scale(hwnd: HWND) -> f64 {
     unsafe { GetDpiForWindow(hwnd).max(96) as f64 / 96.0 }
 }
 
+pub fn text_width(text: &str, size: i32, bold: bool) -> i32 {
+    let mut labels = labels::Labels::default();
+    labels
+        .get(text, size, bold, 4096, 0xffffff)
+        .map(|map| map.width() as i32)
+        .unwrap_or_else(|| text.chars().count() as i32 * size)
+}
+
 fn info(width: i32, height: i32) -> BITMAPINFO {
     BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
@@ -403,6 +411,24 @@ impl Canvas<'_> {
             path.line_to(a as f32, b as f32);
         }
         self.shape(&path.finish().unwrap(), x, y, rgb, 1.7);
+    }
+    pub fn spinner(&mut self, x: i32, y: i32, phase: u32, rgb: u32) {
+        const DOTS: i32 = 8;
+        let active = (phase % DOTS as u32) as i32;
+        for i in 0..DOTS {
+            let distance = (active - i + DOTS) % DOTS;
+            let alpha = (255 - distance * 25).max(65) as u8;
+            let angle = std::f32::consts::TAU * i as f32 / DOTS as f32;
+            let radius = if distance == 0 { 3 } else { 2 };
+            let px = x + (angle.cos() * 10.0).round() as i32;
+            let py = y + (angle.sin() * 10.0).round() as i32;
+            self.overlay(
+                Rect(px - radius, py - radius, radius * 2, radius * 2),
+                rgb,
+                radius,
+                alpha,
+            );
+        }
     }
     pub fn heart(&mut self, x: i32, y: i32, filled: bool, rgb: u32) {
         let mut path = PathBuilder::new();

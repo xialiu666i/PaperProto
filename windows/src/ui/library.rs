@@ -1,5 +1,9 @@
 use super::*;
-use crate::{cloud, vault};
+use crate::{
+    cloud,
+    menu::{Menu, MenuItem},
+    vault,
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum Field {
@@ -19,6 +23,7 @@ pub(super) struct Prompt {
     pub edit: HWND,
     field: Field,
     label: &'static str,
+    hint: &'static str,
 }
 
 impl Drop for Prompt {
@@ -41,7 +46,13 @@ impl Ui {
             Field::Account => "同步账号",
             Field::Password => "应用密码",
             Field::Device => "本机名称",
-            Field::Keyword => "搜索 Wallhaven · 清空恢复混搭",
+            Field::Keyword => "搜索壁纸关键词",
+        };
+        let hint = match field {
+            Field::Keyword => "输入主题、作者或风格，留空并确定可恢复混搭图库",
+            Field::Search => "匹配标题、作者、分辨率或来源，留空显示全部",
+            Field::Edge => "输入 0 表示不限制最小长边",
+            _ => "",
         };
         unsafe {
             let style = WS_CHILD
@@ -53,7 +64,7 @@ impl Ui {
                     0
                 };
             let edit = CreateWindowExW(
-                WS_EX_CLIENTEDGE,
+                0,
                 w!("EDIT"),
                 wide(initial).as_ptr(),
                 style,
@@ -73,9 +84,19 @@ impl Ui {
                 GetStockObject(DEFAULT_GUI_FONT) as usize,
                 1,
             );
-            SendMessageW(edit, windows_sys::Win32::UI::Controls::EM_SETSEL, 0, -1);
+            SendMessageW(
+                edit,
+                windows_sys::Win32::UI::Controls::EM_SETSEL,
+                usize::MAX,
+                -1,
+            );
             SetFocus(edit);
-            self.prompt = Some(Prompt { edit, field, label });
+            self.prompt = Some(Prompt {
+                edit,
+                field,
+                label,
+                hint,
+            });
         }
         Ok(())
     }
@@ -95,15 +116,28 @@ impl Ui {
             c.p.fg,
             false,
         );
+        let input = crate::draw::mix(c.p.panel, c.p.bg, if c.p.dark { 45 } else { 15 });
+        c.overlay(Rect(x + 22, y + 56, 416, 42), c.p.fg, 10, 16);
+        c.boxed(Rect(x + 23, y + 57, 414, 40), input, 9);
         unsafe {
             SetWindowPos(
                 prompt.edit,
                 null_mut(),
-                c.px(x + 24),
+                c.px(x + 26),
                 c.px(y + 60),
-                c.px(412),
-                c.px(36),
+                c.px(408),
+                c.px(34),
                 SWP_NOACTIVATE | SWP_NOZORDER,
+            );
+        }
+        if !prompt.hint.is_empty() {
+            c.text(
+                Rect(x + 26, y + 99, 408, 22),
+                prompt.hint,
+                12,
+                false,
+                c.p.muted,
+                false,
             );
         }
         c.button(Rect(x + 239, y + 126, 90, 38), "取消", false, Answer(false));
@@ -339,7 +373,6 @@ impl Ui {
             "常用",
             "待换",
             "本地",
-            "相似",
             "屏蔽",
             "最近删除",
         ]
@@ -361,7 +394,6 @@ impl Ui {
             labels.push("重命名…".into());
             labels.push("删除分组…".into());
         }
-        labels.push("使用统计与收藏作者…".into());
         let Some(index) = menu(
             self.hwnd,
             &labels,
@@ -369,20 +401,7 @@ impl Ui {
         ) else {
             return Ok(());
         };
-        if index == labels.len() - 1 {
-            return self.usage_menu(&v);
-        }
         if index < count {
-            if labels[index] == "相似" {
-                ensure!(!self.working, "请等待上一个任务完成");
-                self.working = true;
-                self.similar.clear();
-                self.notify("正在检查本机已有图片的收藏…");
-                let items = self.favorites.clone();
-                let root = self.settings.root();
-                self.send
-                    .work(move || Event::Similar(pictures::similar(items, &root)));
-            }
             self.selection = None;
             self.shelf = labels[index].clone();
             self.offset = 0;
@@ -406,6 +425,25 @@ impl Ui {
             }
         }
         Ok(())
+    }
+    pub(super) fn scan_similar(&mut self) -> Result<()> {
+        ensure!(!self.working, "请等待上一个任务完成");
+        self.working = true;
+        self.selection = None;
+        self.shelf = "相似".into();
+        self.offset = 0;
+        self.similar.clear();
+        self.update_shelf()?;
+        self.notify("正在检查本机已有图片的收藏…");
+        let items = self.favorites.clone();
+        let root = self.settings.root();
+        self.send
+            .work(move || Event::Similar(pictures::similar(items, &root)));
+        Ok(())
+    }
+    pub(super) fn show_usage(&mut self) -> Result<()> {
+        let v = vault::load()?;
+        self.usage_menu(&v)
     }
     fn usage_menu(&mut self, v: &vault::Vault) -> Result<()> {
         let mut days = std::collections::BTreeMap::new();
@@ -483,32 +521,40 @@ impl Ui {
         };
         let v = vault::load()?;
         let groups = v.groups();
-        let mut labels = vec![
+        let mut actions = Menu::new();
+        actions.push(MenuItem::new(
+            0,
             if v.blocked(&photo) {
-                "取消屏蔽".to_owned()
+                "取消屏蔽"
             } else {
-                "不感兴趣".to_owned()
+                "不感兴趣"
             },
-            "新建收藏夹并加入…".into(),
-            "发送到设备…".into(),
-            "查找相似壁纸".into(),
-            "备份这张原图".into(),
-            "设为指定显示器壁纸…".into(),
-            "设为收藏夹封面…".into(),
-            v.usage(&photo).unwrap_or_else(|| "尚无使用记录".into()),
-        ];
-        labels.extend(groups.iter().map(|g| {
-            format!(
-                "{} {g}",
-                if v.active(&format!("m:{g}:{}", photo.id)) && v.active(&format!("f:{}", photo.id))
-                {
-                    "移出"
-                } else {
-                    "加入"
-                }
-            )
-        }));
-        match menu(self.hwnd, &labels, None) {
+        ));
+        actions.push(MenuItem::new(1, "新建收藏夹并加入…"));
+        actions.push(MenuItem::new(2, "发送到设备…"));
+        actions.push(MenuItem::new(3, "查找相似壁纸"));
+        actions.push(MenuItem::new(4, "备份这张原图"));
+        actions.separator();
+        actions.push(MenuItem::new(5, "设为指定显示器壁纸…"));
+        actions.push(MenuItem::new(6, "设为收藏夹封面…"));
+        actions.push(MenuItem::new(7, "查看使用统计…"));
+        actions.separator();
+        for (index, group) in groups.iter().enumerate() {
+            actions.push(MenuItem::new(
+                8 + index,
+                format!(
+                    "{} {group}",
+                    if v.active(&format!("m:{group}:{}", photo.id))
+                        && v.active(&format!("f:{}", photo.id))
+                    {
+                        "移出"
+                    } else {
+                        "加入"
+                    }
+                ),
+            ));
+        }
+        match custom_menu(self.hwnd, &actions) {
             Some(0) => self.edit_library(|v| {
                 v.mark(
                     format!("b:{}", photo.id),
@@ -656,18 +702,30 @@ impl Ui {
     pub(super) fn fine_filter(&mut self) -> Result<()> {
         let f = &self.settings.gallery;
         let (w, h) = display_size();
-        let mut choices = vec![
-            option(f.fit, &format!("保留至少 90% 画面 · {w} × {h}")),
-            option(f.native, "原图无需放大"),
-        ];
+        let mut choices = Menu::new();
+        choices.push(MenuItem::new(0, format!("保留至少 90% 画面 · {w} × {h}")).selected(f.fit));
+        choices.push(MenuItem::new(1, "原图无需放大").selected(f.native));
+        choices.separator();
         let limits = [0, 2048, 3840, 5120, 7680];
-        for (limit, label) in limits
+        for (index, (limit, label)) in limits
             .iter()
             .zip(["不限分辨率", "2K+", "4K+", "5K+", "8K+"])
+            .enumerate()
         {
-            choices.push(option(*limit == f.min_edge && !f.high_resolution, label));
+            choices.push(
+                MenuItem::new(2 + index, label)
+                    .selected(*limit == f.min_edge && !f.high_resolution),
+            );
         }
-        choices.push(format!("自定义长边…   {} px", f.min_edge));
+        choices.push(MenuItem::new(
+            7,
+            if f.min_edge == 0 {
+                "自定义最小长边… 当前不限".to_owned()
+            } else {
+                format!("自定义最小长边… 当前 {} px", f.min_edge)
+            },
+        ));
+        choices.separator();
         let colors = [
             ("", "不限颜色"),
             ("000000", "黑色"),
@@ -678,9 +736,10 @@ impl Ui {
             ("ff9900", "橙色"),
             ("663399", "紫色"),
         ];
-        for (value, label) in colors {
-            choices.push(option(value == f.color, label));
+        for (index, (value, label)) in colors.into_iter().enumerate() {
+            choices.push(MenuItem::new(8 + index, label).selected(value == f.color));
         }
+        choices.separator();
         let styles = [
             ("", "不限风格"),
             ("photography", "摄影"),
@@ -692,10 +751,10 @@ impl Ui {
             ("light", "亮色"),
             ("low light", "低亮度"),
         ];
-        for (value, label) in styles {
-            choices.push(option(value == f.keyword, label));
+        for (index, (value, label)) in styles.into_iter().enumerate() {
+            choices.push(MenuItem::new(16 + index, label).selected(value == f.keyword));
         }
-        let Some(i) = menu(self.hwnd, &choices, None) else {
+        let Some(i) = custom_menu(self.hwnd, &choices) else {
             return Ok(());
         };
         if i == 7 {
@@ -720,27 +779,36 @@ impl Ui {
     }
     pub(super) fn smart_menu(&mut self) -> Result<()> {
         let s = &self.settings;
-        let mut choices = vec![
-            option(s.smart.is_empty(), "按已有图库轮换"),
-            option(s.smart == "time", "分时 · 晨光 / 极简 / 日落 / 星空"),
-            option(s.smart == "week", "工作日极简，周末自然"),
-            option(s.smart == "dark", "跟随系统深浅色"),
-            option(s.avoid_days == 0, "优先避开最近 50 张"),
-            option(s.avoid_days == 7, "7 天内不重复"),
-            option(s.avoid_days == 30, "30 天内不重复"),
-            option(s.login_change, "每次登录换一张"),
-            option(s.pause_fullscreen, "游戏全屏或演示时暂停"),
-            option(s.offline, "离线时使用缓存"),
-            option(s.prefetch, "预下载下一张"),
-        ];
-        choices.push("轮换指定收藏夹…".into());
-        choices.push("保存当前方案…".into());
-        choices.push(option(s.smart == "preference", "按收藏偏好混搭"));
-        let plan_start = choices.len();
+        let mut choices = Menu::new();
+        choices.push(MenuItem::new(0, "按已有图库轮换").selected(s.smart.is_empty()));
+        choices
+            .push(MenuItem::new(1, "分时 · 晨光 / 极简 / 日落 / 星空").selected(s.smart == "time"));
+        choices.push(MenuItem::new(2, "工作日极简，周末自然").selected(s.smart == "week"));
+        choices.push(MenuItem::new(3, "跟随系统深浅色").selected(s.smart == "dark"));
+        choices.separator();
+        choices.push(MenuItem::new(4, "优先避开最近 50 张").selected(s.avoid_days == 0));
+        choices.push(MenuItem::new(5, "7 天内不重复").selected(s.avoid_days == 7));
+        choices.push(MenuItem::new(6, "30 天内不重复").selected(s.avoid_days == 30));
+        choices.separator();
+        choices.push(MenuItem::new(7, "每次登录换一张").selected(s.login_change));
+        choices.push(MenuItem::new(8, "游戏全屏或演示时暂停").selected(s.pause_fullscreen));
+        choices.push(MenuItem::new(9, "离线时使用缓存").selected(s.offline));
+        choices.push(MenuItem::new(10, "预下载下一张").selected(s.prefetch));
+        choices.separator();
+        choices.push(MenuItem::new(11, "轮换指定收藏夹…"));
+        choices.push(MenuItem::new(12, "保存当前方案…"));
+        choices.push(MenuItem::new(13, "按收藏偏好混搭").selected(s.smart == "preference"));
+        choices.separator();
+        let plan_start = 14;
         let vault = vault::load()?;
         let plans = vault.rows("p:", true);
-        choices.extend(plans.iter().map(|(key, _)| format!("方案 · {}", &key[2..])));
-        let Some(i) = menu(self.hwnd, &choices, None) else {
+        for (index, (key, _)) in plans.iter().enumerate() {
+            choices.push(MenuItem::new(
+                plan_start + index,
+                format!("方案 · {}", &key[2..]),
+            ));
+        }
+        let Some(i) = custom_menu(self.hwnd, &choices) else {
             return Ok(());
         };
         if i == 12 {
@@ -794,18 +862,22 @@ impl Ui {
     }
     pub(super) fn desktop_menu(&mut self) -> Result<()> {
         let s = &self.settings;
-        let choices = [
-            option(s.hotkeys, "Ctrl + Alt + → / ← 切换壁纸"),
-            option(s.blur, "柔焦模糊"),
-            option(s.dim == 0, "原始亮度"),
-            option(s.dim == 20, "调暗 20%"),
-            option(s.dim == 40, "调暗 40%"),
-            option(s.watch.is_some(), "监听本地文件夹并导入…"),
-            "停止监听文件夹".into(),
-            option(system::context_enabled(), "桌面右键菜单 · 下一张"),
-            "为每台显示器分配轮换收藏夹…".into(),
-        ];
-        let Some(i) = menu(self.hwnd, &choices, None) else {
+        let mut choices = Menu::new();
+        choices.push(MenuItem::new(0, "Ctrl + Alt + → / ← 切换壁纸").selected(s.hotkeys));
+        choices.push(MenuItem::new(1, "柔焦模糊").selected(s.blur));
+        choices.separator();
+        choices.push(MenuItem::new(2, "原始亮度").selected(s.dim == 0));
+        choices.push(MenuItem::new(3, "调暗 20%").selected(s.dim == 20));
+        choices.push(MenuItem::new(4, "调暗 40%").selected(s.dim == 40));
+        choices.separator();
+        choices.push(MenuItem::new(5, "监听本地文件夹并导入…").selected(s.watch.is_some()));
+        if s.watch.is_some() {
+            choices.push(MenuItem::new(6, "停止监听文件夹"));
+        }
+        choices.push(MenuItem::new(7, "桌面右键菜单 · 下一张").selected(system::context_enabled()));
+        choices.separator();
+        choices.push(MenuItem::new(8, "为每台显示器分配轮换收藏夹…"));
+        let Some(i) = custom_menu(self.hwnd, &choices) else {
             return Ok(());
         };
         if i == 7 {
@@ -837,12 +909,12 @@ impl Ui {
             .and_then(|n| n.as_u64())
             .unwrap_or(50);
         let names = [
-            "靠左或靠上",
+            "最左或最上",
             "偏左或偏上",
             "居中",
             "偏右或偏下",
-            "靠右或靠下",
-            "恢复原图预览",
+            "最右或最下",
+            "恢复完整预览",
         ]
         .map(String::from);
         if let Some(i) = menu(self.hwnd, &names, Some(selected as usize / 25)) {
@@ -945,7 +1017,7 @@ impl Ui {
     pub(super) fn batch(&mut self) -> Result<()> {
         let Some(selected) = &self.selection else {
             self.selection = Some(HashSet::new());
-            self.notify("点选图片后，再点左侧操作");
+            self.notify("点选图片后，再点顶部操作");
             return Ok(());
         };
         let items: Vec<_> = self
@@ -954,20 +1026,35 @@ impl Ui {
             .filter(|p| selected.contains(&p.id))
             .cloned()
             .collect();
-        let groups = vault::load()?.groups();
-        let mut labels: Vec<String> = [
-            "全选",
-            "结束选择",
-            "加入收藏",
-            "移至最近删除",
-            "屏蔽",
-            "解除屏蔽",
-            "批量保存到文件夹…",
-        ]
-        .map(String::from)
-        .into();
-        labels.extend(groups.iter().map(|name| format!("移至 {name}")));
-        let Some(index) = menu(self.hwnd, &labels, None) else {
+        let vault = vault::load()?;
+        let groups = vault.groups();
+        let favorite = |photo: &Photo| vault.active(&format!("f:{}", photo.id));
+        let any_favorite = items.iter().any(favorite);
+        let any_not_favorite = items.iter().any(|photo| !favorite(photo));
+        let any_blocked = items.iter().any(|photo| vault.blocked(photo));
+        let any_unblocked = items.iter().any(|photo| !vault.blocked(photo));
+        let mut actions = Menu::new();
+        actions.push(MenuItem::new(0, "全选"));
+        actions.push(MenuItem::new(1, "结束选择"));
+        actions.separator();
+        if any_not_favorite {
+            actions.push(MenuItem::new(2, "加入收藏"));
+        }
+        if any_favorite {
+            actions.push(MenuItem::new(3, "移至最近删除").danger());
+        }
+        if any_unblocked {
+            actions.push(MenuItem::new(4, "屏蔽"));
+        }
+        if any_blocked {
+            actions.push(MenuItem::new(5, "解除屏蔽"));
+        }
+        actions.separator();
+        actions.push(MenuItem::new(6, "批量保存到文件夹…"));
+        for (index, name) in groups.iter().enumerate() {
+            actions.push(MenuItem::new(7 + index, format!("移至 {name}")));
+        }
+        let Some(index) = custom_menu(self.hwnd, &actions) else {
             return Ok(());
         };
         if index == 0 {

@@ -7,6 +7,8 @@ mod data;
 mod draw;
 mod gallery;
 mod layout;
+#[cfg(windows)]
+mod menu;
 mod pictures;
 #[cfg(windows)]
 mod resident;

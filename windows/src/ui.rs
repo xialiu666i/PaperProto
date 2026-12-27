@@ -30,9 +30,9 @@ use std::{
     },
     time::{Duration, Instant},
 };
-pub(crate) use window::menu;
 pub use window::run;
 use window::{browse, confirm, folder, save_path};
+pub(crate) use window::{custom_menu, menu};
 use windows_sys::{
     core::w,
     Win32::{
@@ -54,6 +54,8 @@ pub enum Action {
     Hd,
     Latest,
     Refresh,
+    ClearSearch,
+    ClearFilter,
     Random,
     Sources(bool),
     Select(usize),
@@ -88,10 +90,13 @@ pub enum Action {
     ReleasePage,
     Batch,
     ShelfMenu,
+    Similar,
+    Usage,
     Organize,
     ShelfSearch,
     Cloud,
     CloseCode,
+    RetryDetail,
     Import,
     PreviousWallpaper,
     Keyword,
@@ -108,6 +113,7 @@ enum Event {
     Page(u64, u32, Result<Page>),
     Thumb(String, Result<Bitmap>),
     Detail(u64, Result<Bitmap>),
+    DetailPreview(u64, Result<Bitmap>),
     Random(Result<Box<Photo>>),
     Action(Result<String>),
     Synced(bool, Result<()>),
@@ -156,6 +162,9 @@ struct Detail {
     index: Option<usize>,
     image: Option<Bitmap>,
     error: bool,
+    loading: bool,
+    deadline: Instant,
+    usage: Option<String>,
 }
 struct Ui {
     hwnd: HWND,
@@ -187,6 +196,7 @@ struct Ui {
     generation: u64,
     more: bool,
     loading: bool,
+    animation: u32,
     error: String,
     thumbs: HashMap<String, Bitmap>,
     pending: HashSet<String>,
@@ -247,6 +257,7 @@ impl Ui {
             generation: 0,
             more: false,
             loading: false,
+            animation: 0,
             error: String::new(),
             thumbs: HashMap::new(),
             pending: HashSet::new(),
@@ -358,7 +369,7 @@ impl Ui {
             self.layout_width = 0;
             self.failed.clear();
         }
-        self.loading = true;
+        self.set_loading(true);
         self.error.clear();
         let generation = self.generation;
         let filter = self.settings.gallery.clone();
@@ -411,13 +422,21 @@ impl Ui {
     fn open(&mut self, photo: Photo, index: Option<usize>) {
         self.detail_id += 1;
         let id = self.detail_id;
+        let usage = vault::load().ok().and_then(|v| v.usage(&photo));
+        let deadline = Instant::now() + Duration::from_secs(35);
         self.detail = Some(Detail {
             drag: None,
             photo: photo.clone(),
             index,
             image: None,
             error: false,
+            loading: true,
+            deadline,
+            usage,
         });
+        let preview = photo.clone();
+        self.send
+            .work(move || Event::DetailPreview(id, pictures::thumbnail(&preview, 1600, 900)));
         self.send.work(move || {
             Event::Detail(
                 id,
@@ -425,6 +444,52 @@ impl Ui {
                     .and_then(|file| pictures::decode(&file, 3200, 1800, false)),
             )
         });
+        unsafe {
+            SetTimer(self.hwnd, 82, 100, None);
+        }
+    }
+    fn retry_detail(&mut self) -> Result<()> {
+        let Some(detail) = &mut self.detail else {
+            return Ok(());
+        };
+        detail.loading = true;
+        detail.error = false;
+        detail.deadline = Instant::now() + Duration::from_secs(35);
+        let photo = detail.photo.clone();
+        let id = self.detail_id;
+        if detail.image.is_none() {
+            let preview = photo.clone();
+            self.send
+                .work(move || Event::DetailPreview(id, pictures::thumbnail(&preview, 1600, 900)));
+        }
+        self.send.work(move || {
+            Event::Detail(
+                id,
+                pictures::original(&photo)
+                    .and_then(|file| pictures::decode(&file, 3200, 1800, false)),
+            )
+        });
+        unsafe {
+            SetTimer(self.hwnd, 82, 100, None);
+        }
+        Ok(())
+    }
+    fn check_detail_timeout(&mut self) {
+        let finished = if let Some(detail) = &mut self.detail {
+            if detail.loading && Instant::now() >= detail.deadline {
+                detail.loading = false;
+                detail.error = true;
+                log("详情原图加载超时");
+            }
+            !detail.loading
+        } else {
+            true
+        };
+        if finished {
+            unsafe {
+                KillTimer(self.hwnd, 82);
+            }
+        }
     }
     fn probe(&mut self) {
         if self.probing {
@@ -454,7 +519,7 @@ impl Ui {
     fn event(&mut self, event: Event) {
         match event {
             Event::Page(id, n, result) if id == self.generation => {
-                self.loading = false;
+                self.set_loading(false);
                 match result {
                     Ok(page) => {
                         let mut ids: HashSet<_> = self.feed.iter().map(|p| p.id.clone()).collect();
@@ -505,11 +570,27 @@ impl Ui {
             }
             Event::Detail(id, result) if id == self.detail_id => {
                 if let Some(detail) = &mut self.detail {
+                    detail.loading = false;
                     match result {
-                        Ok(b) => detail.image = Some(b),
+                        Ok(b) => {
+                            detail.image = Some(b);
+                            detail.error = false;
+                        }
                         Err(e) => {
                             detail.error = true;
                             log(&format!("详情失败：{e}"));
+                        }
+                    }
+                    unsafe {
+                        KillTimer(self.hwnd, 82);
+                    }
+                }
+            }
+            Event::DetailPreview(id, result) if id == self.detail_id => {
+                if let Some(detail) = &mut self.detail {
+                    if detail.image.is_none() {
+                        if let Ok(bitmap) = result {
+                            detail.image = Some(bitmap);
                         }
                     }
                 }
@@ -642,6 +723,17 @@ impl Ui {
             _ => {}
         }
     }
+    fn set_loading(&mut self, loading: bool) {
+        self.loading = loading;
+        unsafe {
+            if loading {
+                self.animation = 0;
+                SetTimer(self.hwnd, 81, 70, None);
+            } else {
+                KillTimer(self.hwnd, 81);
+            }
+        }
+    }
     fn reload(&mut self) {
         if let Ok(s) = settings() {
             let changed = s.gallery != self.settings.gallery;
@@ -674,7 +766,10 @@ impl Ui {
                 }
             }
             Organize => self.organize()?,
+            RetryDetail => self.retry_detail()?,
             ShelfMenu => self.shelf_menu()?,
+            Similar => self.scan_similar()?,
+            Usage => self.show_usage()?,
             ShelfSearch => self.ask(Field::Search, &self.search.clone())?,
             Keyword => self.ask(Field::Keyword, &self.settings.gallery.keyword.clone())?,
             Answer(accept) => self.answer(accept)?,
@@ -711,10 +806,17 @@ impl Ui {
                     self.refresh_library();
                 }
             }
-            Format(_) | Topic(_) | Hd | Latest => {
+            Format(i) => {
+                let page = self.page.max(1);
+                self.save(|s| {
+                    s.feed_orientation = FORMATS[i].0.into();
+                    s.start_cursor = None;
+                })?;
+                self.start_page(page, false);
+            }
+            Topic(_) | Hd | Latest => {
                 self.save(|s| {
                     match action {
-                        Format(i) => s.feed_orientation = FORMATS[i].0.into(),
                         Topic(i) => s.gallery.topic = TOPICS[i].0.into(),
                         Hd => s.gallery.high_resolution = !s.gallery.high_resolution,
                         _ => s.gallery.latest = !s.gallery.latest,
@@ -734,6 +836,20 @@ impl Ui {
                 },
                 false,
             ),
+            ClearSearch => {
+                self.save(|s| {
+                    s.gallery.keyword.clear();
+                    s.start_cursor = None;
+                })?;
+                self.start_page(1, false);
+            }
+            ClearFilter => {
+                self.save(|s| {
+                    s.gallery = Filter::default();
+                    s.start_cursor = None;
+                })?;
+                self.start_page(1, false);
+            }
             Random if !self.working => {
                 self.working = true;
                 let s = self.settings.clone();

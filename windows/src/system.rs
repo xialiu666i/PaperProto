@@ -99,13 +99,24 @@ fn current() -> Option<PathBuf> {
 pub struct Wallpaper {
     pub path: PathBuf,
     modified: Option<std::time::SystemTime>,
+    change_at: Option<String>,
+}
+
+impl Wallpaper {
+    fn from_path(path: PathBuf, change_at: Option<String>) -> Self {
+        let modified = path.metadata().and_then(|m| m.modified()).ok();
+        Self {
+            path,
+            modified,
+            change_at,
+        }
+    }
 }
 
 pub fn current_wallpaper() -> Option<Wallpaper> {
     let path = current()?;
     // 裁剪后的桌面副本会交替复用文件名，路径相同也可能已经换过图。
-    let modified = path.metadata().and_then(|m| m.modified()).ok();
-    Some(Wallpaper { path, modified })
+    Some(Wallpaper::from_path(path, None))
 }
 
 const COLORS: [(&str, &str, &str); 7] = [
@@ -189,9 +200,18 @@ fn write_colors(state: &Value) -> Result<()> {
 }
 pub fn sync(source: Option<&Wallpaper>, color: Option<[u8; 3]>) -> Result<()> {
     let _guard = lock("colors.lock")?;
-    let restore = !settings()?.sync_system_accent;
+    let current = settings()?;
+    let restore = !current.sync_system_accent;
     // 等待上一轮系统广播时用户可能已经换图，拿到锁后再核对取色来源。
-    if !restore && current_wallpaper().as_ref() != source {
+    // 本程序刚应用的壁纸用换图时间确认；系统注册表可能稍后才写入新路径。
+    let source_valid = source.is_some_and(|source| {
+        source
+            .change_at
+            .as_ref()
+            .is_some_and(|change_at| current.last_change_at.as_ref() == Some(change_at))
+            || (source.change_at.is_none() && current_wallpaper().as_ref() == Some(source))
+    });
+    if !restore && !source_valid {
         return Ok(());
     }
     let exists = home().join(BACKUP).exists();
@@ -433,7 +453,7 @@ pub fn apply_photo(
         log(&format!("记录壁纸历史失败：{e}"));
     }
     Ok(if saved.sync_system_accent {
-        current_wallpaper()
+        Some(Wallpaper::from_path(prepared, saved.last_change_at))
     } else {
         None
     })

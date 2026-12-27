@@ -36,8 +36,41 @@ fn path_from(buffer: &[u16]) -> PathBuf {
     .into()
 }
 pub(super) fn save_path(hwnd: HWND, p: &Photo) -> Option<PathBuf> {
-    let mut buffer = wide(format!("{}.jpg", p.id));
+    let raw = p
+        .heading
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| {
+            p.creator
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+        })
+        .unwrap_or("岚屿壁纸");
+    let stem: String = raw
+        .chars()
+        .filter(|ch| {
+            !ch.is_control() && !matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+        })
+        .take(56)
+        .collect();
+    let stem = stem.trim().trim_end_matches('.').trim();
+    let filename = if stem.is_empty() {
+        "岚屿壁纸.jpg".to_owned()
+    } else {
+        format!("{stem}.jpg")
+    };
+    let mut buffer = wide(filename);
     buffer.resize(32768, 0);
+    let mut pictures = [0u16; 260];
+    let has_pictures = unsafe {
+        SHGetFolderPathW(
+            null_mut(),
+            CSIDL_MYPICTURES as i32,
+            null_mut(),
+            0,
+            pictures.as_mut_ptr(),
+        ) >= 0
+    };
     let mut dlg = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
         hwndOwner: hwnd,
@@ -45,6 +78,11 @@ pub(super) fn save_path(hwnd: HWND, p: &Photo) -> Option<PathBuf> {
         lpstrFile: buffer.as_mut_ptr(),
         nMaxFile: buffer.len() as u32,
         lpstrDefExt: w!("jpg"),
+        lpstrInitialDir: if has_pictures {
+            pictures.as_ptr()
+        } else {
+            null()
+        },
         Flags: OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
         ..Default::default()
     };
@@ -70,35 +108,17 @@ pub(super) fn folder(hwnd: HWND) -> Option<PathBuf> {
         (ok != 0).then(|| path_from(&path))
     }
 }
+fn menu_palette() -> Palette {
+    crate::menu::palette().unwrap_or_else(|| {
+        let settings = crate::data::settings().unwrap_or_default();
+        Palette::new(crate::system::dark(&settings), [214, 255, 41])
+    })
+}
+pub(crate) fn custom_menu(hwnd: HWND, menu: &crate::menu::Menu) -> Option<usize> {
+    crate::menu::open(hwnd, menu, menu_palette())
+}
 pub(crate) fn menu(hwnd: HWND, labels: &[String], chosen: Option<usize>) -> Option<usize> {
-    unsafe {
-        let popup = CreatePopupMenu();
-        let mut point = POINT::default();
-        GetCursorPos(&mut point);
-        for (i, label) in labels.iter().enumerate() {
-            AppendMenuW(
-                popup,
-                if Some(i) == chosen {
-                    MF_CHECKED
-                } else {
-                    MF_STRING
-                },
-                i + 1,
-                wide(label).as_ptr(),
-            );
-        }
-        let selected = TrackPopupMenu(
-            popup,
-            TPM_RETURNCMD | TPM_RIGHTBUTTON,
-            point.x,
-            point.y,
-            0,
-            hwnd,
-            null(),
-        );
-        DestroyMenu(popup);
-        (selected > 0).then(|| selected as usize - 1)
-    }
+    custom_menu(hwnd, &crate::menu::Menu::from_labels(labels, chosen))
 }
 thread_local! {
     static CAPTION_HOVER:std::cell::Cell<u32>=const{std::cell::Cell::new(0)};
@@ -106,6 +126,11 @@ thread_local! {
     static CLIP_CORNERS:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};
     static APP:RefCell<Option<Ui>>=const{RefCell::new(None)};
     static SURFACE:RefCell<Surface>=RefCell::new(Surface::default());
+    static EDIT_BRUSH:RefCell<(u32, HBRUSH)>=const{RefCell::new((0, null_mut()))};
+}
+fn colorref(rgb: u32) -> u32 {
+    let [_, r, g, b] = rgb.to_be_bytes();
+    u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16
 }
 const THEME: u32 = WM_APP + 20;
 const DPI: u32 = WM_APP + 21;
@@ -298,6 +323,35 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: usize, lp: isize
             return 0;
         }
         WM_NCACTIVATE => return DefWindowProcW(hwnd, msg, wp, -1),
+        WM_CTLCOLOREDIT => {
+            let palette = APP.with(|slot| {
+                slot.try_borrow()
+                    .ok()
+                    .and_then(|app| app.as_ref().map(|ui| ui.palette))
+            });
+            let palette = palette.unwrap_or_else(|| Palette::new(true, [214, 255, 41]));
+            let background = crate::draw::mix(
+                palette.panel,
+                palette.bg,
+                if palette.dark { 45 } else { 15 },
+            );
+            unsafe {
+                SetTextColor(wp as HDC, colorref(palette.fg));
+                SetBkColor(wp as HDC, colorref(background));
+                let brush = EDIT_BRUSH.with(|cell| {
+                    let mut brush = cell.borrow_mut();
+                    if brush.0 != background {
+                        if !brush.1.is_null() {
+                            DeleteObject(brush.1);
+                        }
+                        brush.0 = background;
+                        brush.1 = CreateSolidBrush(colorref(background));
+                    }
+                    brush.1
+                });
+                return brush as isize;
+            }
+        }
         WM_NCHITTEST => {
             let mut pt = POINT {
                 x: lp as i16 as i32,
@@ -804,6 +858,11 @@ pub fn run() -> Result<()> {
                             if msg.wParam == 80 {
                                 KillTimer(hwnd, 80);
                                 ui.toast.clear();
+                            } else if msg.wParam == 81 {
+                                ui.animation = ui.animation.wrapping_add(1);
+                            } else if msg.wParam == 82 {
+                                ui.animation = ui.animation.wrapping_add(1);
+                                ui.check_detail_timeout();
                             }
                         }
                         _ => {

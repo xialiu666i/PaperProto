@@ -2,11 +2,65 @@ use super::*;
 use crate::draw::mix;
 
 pub(super) fn content_top(tab: usize) -> i32 {
-    if tab == 0 {
+    if tab <= 1 {
         146
     } else {
         92
     }
+}
+
+fn crop_position(position: u8) -> &'static str {
+    match position {
+        0..=12 => "最左或最上",
+        13..=37 => "偏左或偏上",
+        38..=62 => "居中",
+        63..=87 => "偏右或偏下",
+        _ => "最右或最下",
+    }
+}
+
+fn filter_summary(filter: &Filter) -> String {
+    let mut active = Vec::new();
+    if !filter.topic.is_empty() {
+        let topic = TOPICS
+            .iter()
+            .find(|(key, _)| *key == filter.topic)
+            .map(|(_, label)| *label)
+            .unwrap_or(&filter.topic);
+        active.push(topic.to_owned());
+    }
+    if !filter.keyword.is_empty() {
+        active.push(format!("关键词“{}”", filter.keyword));
+    }
+    if !filter.color.is_empty() {
+        let color = match filter.color.as_str() {
+            "000000" => "黑色",
+            "ffffff" => "白色",
+            "0066cc" => "蓝色",
+            "339900" => "绿色",
+            "cc0000" => "红色",
+            "ff9900" => "橙色",
+            "663399" => "紫色",
+            _ => &filter.color,
+        };
+        active.push(color.to_owned());
+    }
+    if filter.fit {
+        active.push("保留画面".to_owned());
+    }
+    if filter.native {
+        active.push("无需放大".to_owned());
+    }
+    if filter.min_edge > 0 {
+        active.push(format!("长边 ≥ {}", filter.min_edge));
+    }
+    if filter.high_resolution {
+        active.push("4K+".to_owned());
+    }
+    if filter.latest {
+        active.push("最新".to_owned());
+    }
+    active.join(" · ")
 }
 
 impl Canvas<'_> {
@@ -34,7 +88,14 @@ impl Canvas<'_> {
     }
 }
 impl Ui {
+    fn batch_label(&self) -> String {
+        self.selection
+            .as_ref()
+            .map(|items| format!("已选 {} 项 · 操作", items.len()))
+            .unwrap_or_else(|| "批量管理".to_string())
+    }
     pub(super) fn render(&mut self, c: &mut Canvas, maximized: bool) {
+        crate::menu::set_palette(self.palette);
         if self.detail.is_some() {
             self.detail_page(c);
         } else {
@@ -161,19 +222,6 @@ impl Ui {
             }
             c.hits.push((r, Tab(index)));
         }
-        if self.tab != 3 {
-            let label = self
-                .selection
-                .as_ref()
-                .map(|items| format!("已选 {} · 操作", items.len()))
-                .unwrap_or_else(|| "批量管理".to_string());
-            c.button(
-                Rect(14, 273, side - 28, 36),
-                &label,
-                self.selection.is_some(),
-                Batch,
-            );
-        }
         c.text(
             Rect(left, 35, 128, 44),
             names[self.tab],
@@ -187,16 +235,23 @@ impl Ui {
             let formats = std::array::from_fn::<_, 4, _>(|i| {
                 (FORMATS[i].1, orientation == FORMATS[i].0, Format(i))
             });
-            c.segments(Rect(left + 85, 40, 270, 38), &formats);
+            let segment_width = (width - 527).clamp(210, 270);
+            c.segments(Rect(left + 85, 40, segment_width, 38), &formats);
             let right = left + width;
             c.button(
+                Rect(right - 430, 42, 104, 36),
+                &self.batch_label(),
+                self.selection.is_some(),
+                Batch,
+            );
+            c.button(
                 Rect(right - 318, 42, 92, 36),
-                if self.settings.gallery.keyword.is_empty() {
-                    "搜索"
+                if self.loading && !self.settings.gallery.keyword.is_empty() {
+                    "搜索中…"
                 } else {
-                    "搜索中"
+                    "搜索"
                 },
-                false,
+                !self.settings.gallery.keyword.is_empty(),
                 Keyword,
             );
             c.button(Rect(right - 216, 42, 94, 36), "换一批", false, Refresh);
@@ -205,7 +260,7 @@ impl Ui {
                 if self.working {
                     "加载中…"
                 } else {
-                    "随机一张"
+                    "随机看看"
                 },
                 true,
                 Random,
@@ -241,9 +296,17 @@ impl Ui {
                 }
                 c.hits.push((tab, Topic(i)));
             }
+            let sources_label = if !filter.topic.is_empty()
+                || !filter.keyword.is_empty()
+                || !filter.color.is_empty()
+            {
+                "主题图库".to_owned()
+            } else {
+                format!("混搭图库  {}", selected(&filter.source).len())
+            };
             c.button(
                 Rect(right - 242, 96, 116, 33),
-                &format!("混搭图库  {}", filter.sources().len()),
+                &sources_label,
                 false,
                 Sources(false),
             );
@@ -266,19 +329,12 @@ impl Ui {
             c.button(Rect(right - 102, 42, 102, 36), "云端同步", false, Cloud);
         } else if self.tab == 1 {
             let right = left + width;
-            c.button(Rect(left + 104, 42, 138, 36), &self.shelf, false, ShelfMenu);
+            c.button(Rect(left + 92, 42, 138, 36), &self.shelf, false, ShelfMenu);
             c.button(
-                Rect(right - 364, 42, 78, 36),
-                "上一张",
-                false,
-                PreviousWallpaper,
-            );
-            c.button(Rect(right - 278, 42, 78, 36), "导入", false, Import);
-            c.button(
-                Rect(right - 192, 42, 80, 36),
-                "筛选",
-                !self.search.is_empty(),
-                ShelfSearch,
+                Rect(right - 216, 42, 104, 36),
+                &self.batch_label(),
+                self.selection.is_some(),
+                Batch,
             );
             c.button(
                 Rect(right - 104, 42, 104, 36),
@@ -290,10 +346,50 @@ impl Ui {
                 false,
                 Cloud,
             );
-        } else if self.tab != 3 {
-            let start = if self.tab == 1 { 126 } else { 100 };
             c.text(
-                Rect(left + start, 43, 220, 36),
+                Rect(left, 94, 240, 36),
+                &format!("共 {} 张壁纸", self.photos().len()),
+                14,
+                false,
+                p.muted,
+                false,
+            );
+            if self.shelf == "历史" {
+                c.button(
+                    Rect(right - 418, 94, 78, 36),
+                    "上一张",
+                    false,
+                    PreviousWallpaper,
+                );
+            }
+            c.button(
+                Rect(right - 332, 94, 88, 36),
+                if self.shelf == "相似" && self.working {
+                    "筛查中…"
+                } else {
+                    "相似筛查"
+                },
+                self.shelf == "相似",
+                Similar,
+            );
+            c.button(Rect(right - 236, 94, 88, 36), "使用统计", false, Usage);
+            c.button(Rect(right - 140, 94, 66, 36), "导入", false, Import);
+            c.button(
+                Rect(right - 66, 94, 66, 36),
+                "筛选",
+                !self.search.is_empty(),
+                ShelfSearch,
+            );
+        } else if self.tab == 2 {
+            let right = left + width;
+            c.button(
+                Rect(right - 104, 42, 104, 36),
+                &self.batch_label(),
+                self.selection.is_some(),
+                Batch,
+            );
+            c.text(
+                Rect(left + 100, 43, 220, 36),
                 &format!("{} 张壁纸", self.photos().len()),
                 14,
                 false,
@@ -410,8 +506,10 @@ impl Ui {
                     let area = Rect(r.0 + 9, y + 5, r.2 - 116, 32);
                     let caption = photo
                         .creator
-                        .clone()
+                        .as_deref()
                         .filter(|s| !s.is_empty())
+                        .or_else(|| photo.heading.as_deref().filter(|s| !s.is_empty()))
+                        .map(str::to_owned)
                         .unwrap_or_else(|| photo.resolution());
                     let w = caption
                         .chars()
@@ -451,21 +549,112 @@ impl Ui {
         }
         self.thumbs.retain(|id, _| keep.contains(id));
         if self.photos().is_empty() {
-            let label = match self.tab {
-                1 => "这里还没有匹配的壁纸",
-                2 => "还没有缓存的壁纸",
-                _ if self.loading => "正在加载壁纸…",
-                _ => &self.error,
+            let empty_library = self.tab == 1
+                && self.shelf == "全部"
+                && self.favorites.is_empty()
+                && self.search.is_empty();
+            let strong_filter = !self.settings.gallery.topic.is_empty()
+                || !self.settings.gallery.keyword.is_empty()
+                || !self.settings.gallery.color.is_empty()
+                || self.settings.gallery.fit
+                || self.settings.gallery.native
+                || self.settings.gallery.min_edge > 0;
+            let no_results = self.error == "暂无符合筛选条件的壁纸";
+            let empty_search = self.tab == 0
+                && !self.loading
+                && no_results
+                && !self.settings.gallery.keyword.is_empty();
+            let only_search = empty_search
+                && self.settings.gallery.topic.is_empty()
+                && self.settings.gallery.color.is_empty()
+                && !self.settings.gallery.fit
+                && !self.settings.gallery.native
+                && self.settings.gallery.min_edge == 0;
+            let empty_filter = self.tab == 0
+                && !self.loading
+                && !only_search
+                && no_results
+                && (strong_filter
+                    || self.settings.gallery.high_resolution
+                    || self.settings.gallery.latest);
+            let filter_text = filter_summary(&self.settings.gallery);
+            let label = if empty_library {
+                "还没有收藏的壁纸".to_owned()
+            } else if only_search {
+                format!("没有找到“{}”的壁纸", self.settings.gallery.keyword)
+            } else if empty_filter {
+                "没有符合当前筛选条件的壁纸".to_owned()
+            } else {
+                match self.tab {
+                    1 if self.shelf == "相似" && self.working => {
+                        "正在检查本机已有图片的收藏…".to_owned()
+                    }
+                    1 if self.shelf == "相似" => "未找到疑似相似的收藏".to_owned(),
+                    1 => "这里还没有匹配的壁纸".to_owned(),
+                    2 => "还没有缓存的壁纸".to_owned(),
+                    _ if self.loading => "正在加载壁纸…".to_owned(),
+                    _ => self.error.clone(),
+                }
             };
+            if self.tab == 0 && self.loading {
+                c.spinner(
+                    left + width / 2,
+                    top + height / 3 - 28,
+                    self.animation,
+                    c.p.active,
+                );
+            }
             c.text(
                 Rect(left, top + height / 3, width, 42),
-                label,
+                &label,
                 16,
                 true,
                 c.p.muted,
                 true,
             );
-            if self.tab == 0 && !self.loading {
+            if empty_library {
+                c.text(
+                    Rect(left, top + height / 3 + 39, width, 32),
+                    "在发现页点亮心形，收藏的壁纸会出现在这里",
+                    13,
+                    false,
+                    c.p.muted,
+                    true,
+                );
+            } else if only_search {
+                c.text(
+                    Rect(left, top + height / 3 + 39, width, 32),
+                    "试试更换关键词，或清空搜索恢复混搭图库",
+                    13,
+                    false,
+                    c.p.muted,
+                    true,
+                );
+            } else if empty_filter {
+                c.text(
+                    Rect(left, top + height / 3 + 39, width, 32),
+                    &format!("当前条件：{filter_text}"),
+                    13,
+                    false,
+                    c.p.muted,
+                    true,
+                );
+            }
+            if only_search {
+                c.button(
+                    Rect(left + width / 2 - 56, top + height / 3 + 82, 112, 36),
+                    "清空搜索",
+                    true,
+                    ClearSearch,
+                );
+            } else if empty_filter {
+                c.button(
+                    Rect(left + width / 2 - 56, top + height / 3 + 82, 112, 36),
+                    "重置筛选",
+                    true,
+                    ClearFilter,
+                );
+            } else if self.tab == 0 && !self.loading {
                 c.button(
                     Rect(left + width / 2 - 56, top + height / 3 + 57, 112, 36),
                     "重新加载",
@@ -473,6 +662,27 @@ impl Ui {
                     Refresh,
                 );
             }
+        }
+        if self.tab == 0 && self.loading && !self.feed.is_empty() {
+            let pill = Rect(c.w / 2 - 88, c.h - 68, 176, 42);
+            let shadow = if c.p.dark { 70 } else { 24 };
+            c.overlay(
+                Rect(pill.0 - 2, pill.1 + 3, pill.2 + 4, pill.3 + 4),
+                0x000000,
+                23,
+                shadow,
+            );
+            c.boxed(pill, mix(c.p.panel, c.p.bg, 18), 21);
+            c.overlay(pill, c.p.fg, 21, 10);
+            c.spinner(pill.0 + 28, pill.1 + 21, self.animation, c.p.active);
+            c.text(
+                Rect(pill.0 + 46, pill.1, pill.2 - 54, pill.3),
+                "正在加载更多…",
+                13,
+                false,
+                c.p.fg,
+                false,
+            );
         }
         self.scrollbar(c, top);
     }
@@ -525,7 +735,7 @@ impl Ui {
                 c.text(
                     Rect(screen.0, screen.1 + h - 34, w, 34),
                     &if dx.max(dy) > 1 {
-                        format!("拖动调整构图   ·   {pos}%")
+                        format!("拖动调整构图   ·   {}", crop_position(pos))
                     } else {
                         "桌面预览".into()
                     },
@@ -538,28 +748,45 @@ impl Ui {
                 c.image(area, b, false, 12);
             }
         }
-        if d.image.is_none() {
+        let status = if d.loading {
+            Some(if d.image.is_some() {
+                "正在加载高清原图…"
+            } else {
+                "正在加载预览…"
+            })
+        } else if d.error {
+            Some(if d.image.is_some() {
+                "高清原图加载失败"
+            } else {
+                "图片加载失败"
+            })
+        } else {
+            None
+        };
+        if let Some(status) = status {
+            if d.error && !d.loading {
+                c.button(Rect(412, 13, 78, 36), "重试", false, RetryDetail);
+            }
+            if d.loading {
+                c.spinner(424, 31, self.animation, c.p.active);
+            }
             c.text(
-                Rect(412, 13, c.w - 564, 36),
-                if d.error {
-                    "原图加载失败"
+                if d.loading {
+                    Rect(448, 13, c.w - 600, 36)
+                } else if d.error {
+                    Rect(500, 13, c.w - 652, 36)
                 } else {
-                    "正在加载原图…"
+                    Rect(412, 13, c.w - 564, 36)
                 },
+                status,
                 14,
                 true,
                 c.p.muted,
                 true,
             );
         }
-        c.button(Rect(124, 13, 116, 36), "分组和屏蔽", false, Organize);
-        let (sw, sh) = display_size();
-        c.button(
-            Rect(254, 13, 151, 36),
-            &format!("预览裁剪 · {:.0}%", d.photo.retention(sw, sh) * 100.),
-            false,
-            Crop,
-        );
+        c.button(Rect(124, 13, 116, 36), "图片操作", false, Organize);
+        c.button(Rect(254, 13, 132, 36), "构图与裁剪", false, Crop);
         let back = Rect(24, 13, 88, 36);
         if back.has(c.mouse) {
             c.boxed(back, c.p.hover, 8);
@@ -583,13 +810,18 @@ impl Ui {
             c.p.fg,
             false,
         );
+        let mut metadata = format!(
+            "{}    {}",
+            d.photo.resolution(),
+            d.photo.creator.as_deref().unwrap_or("")
+        );
+        if let Some(usage) = &d.usage {
+            metadata.push_str("    ·    ");
+            metadata.push_str(usage);
+        }
         c.text(
             Rect(28, y + 43, c.w - 495, 27),
-            &format!(
-                "{}    {}",
-                d.photo.resolution(),
-                d.photo.creator.as_deref().unwrap_or("")
-            ),
+            &metadata,
             13,
             false,
             c.p.muted,

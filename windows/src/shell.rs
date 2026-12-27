@@ -1,8 +1,12 @@
+use crate::{
+    draw::Palette,
+    menu::{Menu, MenuIcon, MenuItem},
+};
 use std::{mem::size_of, os::windows::ffi::OsStrExt, ptr::null};
 use windows_sys::{
     core::w,
     Win32::{
-        Foundation::{HWND, POINT},
+        Foundation::HWND,
         System::LibraryLoader::GetModuleHandleW,
         UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
     },
@@ -131,41 +135,25 @@ pub unsafe fn balloon(hwnd: HWND, title: &str, text: &str) -> bool {
 /// # Safety
 /// 在拥有 hwnd 的 UI 线程同步弹出菜单，选择命令后即释放菜单。
 pub unsafe fn tray_menu(hwnd: HWND, paused: bool) -> i32 {
-    let mut point = POINT::default();
-    if GetCursorPos(&mut point) == 0 {
-        return 0;
-    }
-    let menu = CreatePopupMenu();
-    if menu.is_null() {
-        return 0;
-    }
-    AppendMenuW(menu, MF_STRING, 1, w!("打开岚屿"));
-    AppendMenuW(menu, MF_SEPARATOR, 0, null());
-    AppendMenuW(menu, MF_STRING, 6, w!("预览当前壁纸"));
-    AppendMenuW(menu, MF_STRING, 5, w!("恢复上一张"));
-    AppendMenuW(menu, MF_STRING, 2, w!("立即换一张"));
-    AppendMenuW(menu, MF_STRING, 7, w!("切换轮换方案…"));
-    AppendMenuW(
-        menu,
-        if paused { MF_CHECKED } else { MF_STRING },
-        3,
-        w!("暂停自动换壁纸"),
-    );
-    AppendMenuW(menu, MF_SEPARATOR, 0, null());
-    AppendMenuW(menu, MF_STRING, 4, w!("退出"));
-    SetForegroundWindow(hwnd);
-    let command = TrackPopupMenu(
-        menu,
-        TPM_RETURNCMD | TPM_RIGHTBUTTON,
-        point.x,
-        point.y,
-        0,
-        hwnd,
-        null(),
-    );
-    PostMessageW(hwnd, WM_NULL, 0, 0);
-    DestroyMenu(menu);
-    command
+    let mut menu = Menu::new();
+    menu.push(MenuItem::new(1, "打开岚屿").icon(MenuIcon::Open));
+    menu.separator();
+    menu.push(MenuItem::new(6, "预览当前壁纸").icon(MenuIcon::Preview));
+    menu.push(MenuItem::new(5, "恢复上一张").icon(MenuIcon::Previous));
+    menu.push(MenuItem::new(2, "立即换一张").icon(MenuIcon::Next));
+    menu.push(MenuItem::new(7, "切换轮换方案…").icon(MenuIcon::Plan));
+    menu.push(if paused {
+        MenuItem::new(3, "继续自动换壁纸").icon(MenuIcon::Play)
+    } else {
+        MenuItem::new(3, "暂停自动换壁纸").icon(MenuIcon::Pause)
+    });
+    menu.separator();
+    menu.push(MenuItem::new(4, "退出").icon(MenuIcon::Exit).danger());
+    let settings = crate::data::settings().unwrap_or_default();
+    let palette = Palette::new(crate::system::dark(&settings), [214, 255, 41]);
+    crate::menu::open(hwnd, &menu, palette)
+        .map(|command| command as i32)
+        .unwrap_or(0)
 }
 
 impl Drop for Icons {
